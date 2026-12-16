@@ -27,6 +27,7 @@ npm-debug.log*
 # 工具临时目录
 .trae/
 .trae-html-share-packages/
+tmp/
 
 # 打包与备份
 *.zip

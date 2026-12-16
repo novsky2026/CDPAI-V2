@@ -22,6 +22,7 @@ import {
   MoreHorizontal,
   Package,
   Paperclip,
+  PanelRight,
   Plus,
   RotateCcw,
   Search,
@@ -50,6 +51,9 @@ const allRightTabs = [
   { id: 'browser', label: '浏览器' },
 ];
 const allRightTabsMap = Object.fromEntries(allRightTabs.map((t) => [t.id, t]));
+
+// 三栏时三个面板等宽（1:1:1），面板 grow 总基准为 10
+const THREE_COL_GROW = 10 / 3;
 
 const expertData = [
   {
@@ -547,7 +551,7 @@ function ChatMessage({ message }) {
         alt="AI Avatar"
         className="h-10 w-10 shrink-0 rounded-full object-cover"
       />
-      <div className="min-w-0 flex-1 rounded-[14px] bg-[#F8F8F8] p-4 sm:p-[22px]">
+      <div className="min-w-0 flex-1 rounded-xl bg-[#F8F8F8] p-4 sm:p-[22px]">
         <p className="whitespace-pre-line break-words text-sm leading-[22px] text-ink">{message.content}</p>
       </div>
     </article>
@@ -558,7 +562,7 @@ function TypingMessage() {
   return (
     <div className="flex animate-fade-up items-start gap-3 sm:gap-5" aria-label="AI 正在生成回复">
       <img src={`${ASSET_ROOT}/images/Ellipse-136-129-10062.png`} alt="" className="h-10 w-10 rounded-full" />
-      <div className="flex h-[58px] items-center gap-1.5 rounded-[14px] bg-[#F8F8F8] px-[22px]">
+      <div className="flex h-[58px] items-center gap-1.5 rounded-xl bg-[#F8F8F8] px-[22px]">
         {[0, 1, 2].map((dot) => (
           <span key={dot} className="h-1.5 w-1.5 animate-blink rounded-full bg-primary" style={{ animationDelay: `${dot * 140}ms` }} />
         ))}
@@ -1746,6 +1750,24 @@ function ArtifactList({ onDownload, showToast }) {
   );
 }
 
+// iframe 方案：打开同一页面 + URL ?panel=first/second&tab=xxx，让 React 渲染完整交互
+function openPanelInNewWindow(panelId, activeTab) {
+  const params = new URLSearchParams({ panel: panelId });
+  // 新窗口必须打开当前面板聚焦的那个页面（tab）
+  if (activeTab && allRightTabsMap[activeTab]) params.set('tab', activeTab);
+  const url = `${window.location.pathname}?${params.toString()}`;
+  const w = window.open(url, '_blank', `width=${window.screen.availWidth},height=${window.screen.availHeight}`);
+  if (!w) return;
+  // 主窗口监听 iframe 关闭请求：关掉我们打开的 window
+  const handler = (e) => {
+    if (e.data === 'CLOSE_PANEL_WINDOW') {
+      try { w.close(); } catch {}
+      window.removeEventListener('message', handler);
+    }
+  };
+  window.addEventListener('message', handler);
+}
+
 function RightPanel({
   open = true,
   animating = false,
@@ -1759,7 +1781,21 @@ function RightPanel({
   setSelectedStep,
   onClose,
   showToast,
-  asideGrow = 6,
+  style,
+  splitEnabled = false,
+  onSplitClick,
+  panelId,
+  panelMode = false,
+  dragClass = '',
+  headerDraggable = false,
+  onHeaderDragStart,
+  onHeaderDragEnd,
+  onHeaderMouseMove,
+  onHeaderMouseLeave,
+  showCollapseNav = false,
+  leftNavOpen = true,
+  onCollapseNav,
+  ...restProps
 }) {
   const [panelExpanded, setPanelExpanded] = useState(false);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
@@ -1831,28 +1867,50 @@ function RightPanel({
     const ro = new ResizeObserver(() => updateTabsScroll());
     ro.observe(el);
     return () => ro.disconnect();
-  }, [rightTabs.length, panelExpanded, asideGrow]);
+  }, [rightTabs.length, panelExpanded, style?.flex]);
   return (
     <aside
       className={[
-        'panel flex flex-col gap-4 !text-[12px] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
-        panelExpanded
-          ? 'fixed inset-0 z-[80] w-full h-full p-6 animate-fade-up bg-canvas/98 backdrop-blur-xl'
-          : [
-              'fixed bottom-2 right-2 top-2 z-50 h-auto w-[min(440px,calc(100vw-16px))] bg-white p-4 shadow-none sm:bottom-3 sm:right-3 sm:top-3 xl:static xl:inset-auto xl:bottom-auto xl:right-auto xl:top-auto xl:left-auto xl:z-auto xl:h-full xl:w-auto xl:self-stretch xl:min-w-0 xl:animate-none xl:shadow-none xl:rounded-2xl',
-              open
-                ? 'animate-slide-in'
-                : 'pointer-events-none translate-x-6 opacity-0 xl:translate-x-0 xl:p-0 xl:gap-0',
-            ].join(' '),
-        !open || animating ? 'overflow-hidden' : '',
+        'panel flex flex-col gap-4 !text-[12px]',
+        panelMode ? '' : 'transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+        panelMode
+          ? 'fixed inset-0 z-auto w-full h-full p-3 bg-white shadow-none rounded-none'
+          : panelExpanded
+            ? 'fixed inset-0 z-[80] w-full h-full p-6 animate-fade-up bg-canvas/98 backdrop-blur-xl'
+            : [
+                'fixed bottom-2 right-2 top-2 z-50 h-auto w-[min(440px,calc(100vw-16px))] bg-white p-4 shadow-none sm:bottom-3 sm:right-3 sm:top-3 xl:static xl:inset-auto xl:bottom-auto xl:right-auto xl:top-auto xl:left-auto xl:z-auto xl:h-full xl:w-auto xl:self-stretch xl:min-w-0 xl:animate-none xl:shadow-none xl:rounded-2xl',
+                open
+                  ? 'animate-slide-in'
+                  : 'pointer-events-none translate-x-6 opacity-0 xl:translate-x-0 xl:p-0 xl:gap-0',
+              ].join(' '),
+        !panelMode && (!open || animating) ? 'overflow-hidden' : '',
+        dragClass,
       ].join(' ')}
-      style={panelExpanded ? undefined : { flex: open ? `${asideGrow} 1 0%` : '0 1 0%' }}
+      style={panelMode ? undefined : style}
       aria-label="工作流程与产物"
-      aria-hidden={!open}
+      aria-hidden={!panelMode && !open}
+      {...restProps}
     >
       {rightTabs.length > 0 && (
         <>
-          <div className="flex min-h-[38px] shrink-0 items-center gap-3">
+          <div
+            className={[
+              'flex min-h-[38px] shrink-0 items-center gap-3',
+              headerDraggable ? 'cursor-move select-none' : '',
+            ].join(' ')}
+            draggable={headerDraggable}
+            onDragStart={onHeaderDragStart ? (e) => onHeaderDragStart(e) : undefined}
+            onDragEnd={onHeaderDragEnd}
+            onMouseMove={onHeaderMouseMove}
+            onMouseLeave={onHeaderMouseLeave}
+          >
+            {showCollapseNav && !panelExpanded && (
+              <IconButton
+                label={leftNavOpen ? '收起导航' : '展开导航'}
+                icon={<DesignIcon name="svg_c6313bc0.svg" className={`h-[18px] w-[18px] transition-transform ${leftNavOpen ? 'rotate-180' : ''}`} />}
+                onClick={onCollapseNav}
+              />
+            )}
             {tabsScroll.canLeft && (
               <button
                 type="button"
@@ -1971,20 +2029,53 @@ function RightPanel({
               )}
             </div>
             <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
-              <IconButton
-                label={panelExpanded ? '还原面板' : '展开面板'}
-                icon={panelExpanded ? <Minimize2 className="h-[15px] w-[15px]" /> : <Maximize2 className="h-[15px] w-[15px]" />}
-                onClick={() => setPanelExpanded((v) => !v)}
-              />
-              {!panelExpanded && <IconButton label="关闭右栏" icon="svg_a5f003be.svg" onClick={onClose} />}
+              {!panelMode && splitEnabled && !panelExpanded && (
+                <IconButton label="分栏" icon={<img src="/asset/icons/svg_fenlan.svg" className="h-[16px] w-[16px]" alt="" draggable="false" />} onClick={onSplitClick} />
+              )}
+              {!panelMode && (
+                <IconButton
+                  label={panelExpanded ? '还原面板' : '展开面板'}
+                  icon={panelExpanded ? <Minimize2 className="h-[15px] w-[15px]" /> : <Maximize2 className="h-[15px] w-[15px]" />}
+                  onClick={() => setPanelExpanded((v) => !v)}
+                />
+              )}
+              {!panelMode && !panelExpanded && (
+                <IconButton
+                  label="新窗口打开"
+                  icon={<img src="/asset/icons/svg_openwindow.svg" className="h-[15px] w-[15px]" alt="" draggable="false" />}
+                  onClick={() => openPanelInNewWindow(panelId, rightTab)}
+                />
+              )}
+              {panelMode
+                ? <IconButton label="关闭" icon="svg_a5f003be.svg" onClick={() => window.parent.postMessage('CLOSE_PANEL_WINDOW', '*')} />
+                : (!panelExpanded && <IconButton label="关闭" icon="svg_a5f003be.svg" onClick={onClose} />)
+              }
             </div>
           </div>
           <div className="shrink-0 border-b border-[#E9EDF7]" />
         </>
       )}
       {rightTabs.length === 0 && (
-        <div className="flex h-10 shrink-0 items-center justify-between gap-2">
-          <div className="relative">
+        <div
+          className={[
+            'flex h-10 shrink-0 items-center justify-between gap-2',
+            headerDraggable ? 'cursor-move select-none' : '',
+          ].join(' ')}
+          draggable={headerDraggable}
+          onDragStart={onHeaderDragStart ? (e) => onHeaderDragStart(e) : undefined}
+          onDragEnd={onHeaderDragEnd}
+          onMouseMove={onHeaderMouseMove}
+          onMouseLeave={onHeaderMouseLeave}
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            {showCollapseNav && !panelExpanded && (
+              <IconButton
+                label={leftNavOpen ? '收起导航' : '展开导航'}
+                icon={<DesignIcon name="svg_c6313bc0.svg" className={`h-[18px] w-[18px] transition-transform ${leftNavOpen ? 'rotate-180' : ''}`} />}
+                onClick={onCollapseNav}
+              />
+            )}
+            <div className="relative">
             <button
               ref={addBtnRef}
               type="button"
@@ -2023,18 +2114,34 @@ function RightPanel({
                 </div>
               </>
             )}
+            </div>
           </div>
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
-            <IconButton
-              label={panelExpanded ? '还原面板' : '展开面板'}
-              icon={panelExpanded ? <Minimize2 className="h-[15px] w-[15px]" /> : <Maximize2 className="h-[15px] w-[15px]" />}
-              onClick={() => setPanelExpanded((v) => !v)}
-            />
-            {!panelExpanded && <IconButton label="关闭右栏" icon="svg_a5f003be.svg" onClick={onClose} />}
+            {!panelMode && splitEnabled && !panelExpanded && (
+              <IconButton label="分栏" icon={<img src="/asset/icons/svg_fenlan.svg" className="h-[16px] w-[16px]" alt="" draggable="false" />} onClick={onSplitClick} />
+            )}
+            {!panelMode && (
+              <IconButton
+                label={panelExpanded ? '还原面板' : '展开面板'}
+                icon={panelExpanded ? <Minimize2 className="h-[15px] w-[15px]" /> : <Maximize2 className="h-[15px] w-[15px]" />}
+                onClick={() => setPanelExpanded((v) => !v)}
+              />
+            )}
+            {!panelMode && !panelExpanded && (
+              <IconButton
+                label="新窗口打开"
+                icon={<img src="/asset/icons/svg_openwindow.svg" className="h-[15px] w-[15px]" alt="" draggable="false" />}
+                onClick={() => openPanelInNewWindow(panelId, rightTab)}
+              />
+            )}
+            {panelMode
+              ? <IconButton label="关闭" icon="svg_a5f003be.svg" onClick={() => window.parent.postMessage('CLOSE_PANEL_WINDOW', '*')} />
+              : (!panelExpanded && <IconButton label="关闭" icon="svg_a5f003be.svg" onClick={onClose} />)
+            }
           </div>
         </div>
       )}
-      <div key={rightTab ?? 'empty'} className="soft-scrollbar min-h-0 flex-1 animate-fade-up overflow-y-auto pr-1">
+      <div key={rightTab ?? 'empty'} className="soft-scrollbar min-h-0 flex-1 animate-fade-up overflow-y-auto">
         {rightTabs.length === 0 ? (
           // 空状态 —— 从这里开始
           <div className="flex h-full flex-col">
@@ -2076,8 +2183,8 @@ function RightPanel({
         ) : rightTab === 'artifact' ? (
           <ArtifactList onDownload={(artifact) => showToast(`开始下载：${artifact.name}`)} showToast={showToast} />
         ) : rightTab === 'browser' ? (
-          <div className="flex h-full flex-col gap-3 p-3">
-            <div className="flex items-center gap-2 rounded-lg bg-[#F8F8F8] px-3 py-2">
+          <div className="flex h-full w-full flex-col gap-3 p-0">
+            <div className="flex w-full items-center gap-2 rounded-lg bg-[#F8F8F8] px-3 py-2">
               <Globe className="h-4 w-4 shrink-0 text-primary" />
               <input
                 type="text"
@@ -2085,7 +2192,7 @@ function RightPanel({
                 className="min-w-0 flex-1 bg-transparent text-xs text-ink placeholder:text-muted/60 focus:outline-none"
               />
             </div>
-            <div className="flex min-h-0 flex-1 items-center justify-center rounded-lg border border-dashed border-[#E9EDF7] bg-white/60">
+            <div className="flex min-h-0 w-full flex-1 items-center justify-center rounded-lg border border-dashed border-[#E9EDF7] bg-white/60">
               <div className="flex flex-col items-center gap-2 text-center">
                 <Globe className="h-8 w-8 text-muted/40" />
                 <p className="text-[11px] text-muted">浏览器 — 浏览及调试网页</p>
@@ -2153,6 +2260,12 @@ function getMockResponse(question, expertId) {
 }
 
 export default function PMO() {
+  // iframe 单面板模式：URL ?panel=first 或 ?panel=second
+  const panelMode = typeof window !== 'undefined'
+    ? new URLSearchParams(window.location.search).get('panel')
+    : null;
+  const isPanelOnly = panelMode === 'first' || panelMode === 'second';
+
   const [activeNav, setActiveNav] = useState('workspace');
   const [activeExpert, setActiveExpert] = useState('payroll');
   const [activeHistory, setActiveHistory] = useState(null);
@@ -2162,6 +2275,9 @@ export default function PMO() {
   const [rightOpen, setRightOpen] = useState(false);
   const [rightTab, setRightTab] = useState(null);
   const [rightTabs, setRightTabs] = useState([]);
+  const [secondRightOpen, setSecondRightOpen] = useState(false);
+  const [secondRightTab, setSecondRightTab] = useState(null);
+  const [secondRightTabs, setSecondRightTabs] = useState([]);
   const [dynamicTabCount, setDynamicTabCount] = useState(0);
   const [selectedStep, setSelectedStep] = useState(2);
   const [openMenu, setOpenMenu] = useState(null);
@@ -2171,8 +2287,133 @@ export default function PMO() {
   const [blueprintEnabled, setBlueprintEnabled] = useState(true);
   const [isTyping, setIsTyping] = useState(false);
   const [toast, setToast] = useState(null);
-  const [sectionGrow, setSectionGrow] = useState(6); // 对话面板 flex-grow，范围 3~9，与右栏按 grow 比例分配
-  const [isDraggingSplit, setIsDraggingSplit] = useState(false);
+  const [sectionGrow, setSectionGrow] = useState(6); // 对话面板 flex-grow；两栏默认 6（6:4），三栏切到 10/3（1:1:1）
+  const [secondRightGrow, setSecondRightGrow] = useState(THREE_COL_GROW); // 第二右栏 grow；三栏默认 10/3，与另两个等宽
+  const [isDraggingSplit, setIsDraggingSplit] = useState(null); // null | 'section' | 'right'
+  const draggingRef = useRef(null);
+  const [panelOrder, setPanelOrder] = useState(['section', 'first']); // 面板左右顺序
+  const draggedPanelRef = useRef(null); // DnD 中被拖的面板 id
+
+  // 同步 panelOrder 与打开/关闭状态
+  useEffect(() => {
+    setPanelOrder((prev) => {
+      let next = prev.filter((id) => {
+        if (id === 'first') return rightOpen;
+        if (id === 'second') return secondRightOpen;
+        return true; // section 始终存在
+      });
+      if (rightOpen && !next.includes('first')) next.push('first');
+      if (secondRightOpen && !next.includes('second')) {
+        // second 默认插在 first 后面
+        const firstIdx = next.indexOf('first');
+        next.splice(firstIdx >= 0 ? firstIdx + 1 : next.length, 0, 'second');
+      }
+      return next;
+    });
+  }, [rightOpen, secondRightOpen]);
+
+  // 预生成透明 drag image（只用一次即可）
+  const blankDragImageRef = useRef(null);
+  const getBlankDragImage = () => {
+    if (blankDragImageRef.current) return blankDragImageRef.current;
+    const canvas = document.createElement('canvas');
+    canvas.width = 1;
+    canvas.height = 1;
+    blankDragImageRef.current = canvas;
+    return canvas;
+  };
+
+  // 面板拖拽互换位置
+  const [draggingPanel, setDraggingPanel] = useState(null); // 当前被拖的面板 id
+  const [dragOverPanel, setDragOverPanel] = useState(null);  // 当前悬停的目标面板 id
+  const [hoveredHeaderPanel, setHoveredHeaderPanel] = useState(null); // 鼠标进入顶部栏的面板 id
+  const handlePanelDragStart = (panelId, e) => {
+    draggedPanelRef.current = panelId;
+    setDraggingPanel(panelId);
+    e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/plain', panelId); } catch {}
+    // 换 1x1 透明 canvas 作为 ghost — 浏览器不再绘制源 DOM 副本，
+    // 源面板的 opacity 完全由我们自己的 className 控制，消除"源+ghost"双重闪烁
+    try { e.dataTransfer.setDragImage(getBlankDragImage(), 0, 0); } catch {}
+  };
+  const handlePanelDragEnter = (panelId, e) => {
+    e.preventDefault();
+    if (draggedPanelRef.current && draggedPanelRef.current !== panelId) {
+      setDragOverPanel(panelId);
+    }
+  };
+  const handlePanelDragOver = (e) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+  };
+  const handlePanelDragLeave = (panelId, e) => {
+    // 只在离开当前记录的目标时清掉，避免子元素触发 leave 抖动
+    if (dragOverPanel === panelId) setDragOverPanel(null);
+  };
+  const handlePanelDrop = (targetId, e) => {
+    e.preventDefault();
+    const sourceId = draggedPanelRef.current;
+    draggedPanelRef.current = null;
+    setDraggingPanel(null);
+    setDragOverPanel(null);
+    if (!sourceId || sourceId === targetId) return;
+    setPanelOrder((prev) => {
+      const next = [...prev];
+      const srcIdx = next.indexOf(sourceId);
+      const tgtIdx = next.indexOf(targetId);
+      if (srcIdx === -1 || tgtIdx === -1) return prev;
+      next.splice(srcIdx, 1);
+      next.splice(tgtIdx, 0, sourceId);
+      return next;
+    });
+  };
+  const handlePanelDragEnd = () => {
+    draggedPanelRef.current = null;
+    setDraggingPanel(null);
+    setDragOverPanel(null);
+  };
+
+  // 顶栏里只有「非交互区域」才唤起面板边框；悬停在按钮/输入等交互元素上时不唤起
+  const HEADER_INTERACTIVE_SELECTOR = 'button, a, input, textarea, select, [role="button"], [role="menuitem"], [contenteditable="true"]';
+  const handleHeaderHoverMove = (panelId, event) => {
+    const hitInteractive = event.target?.closest?.(HEADER_INTERACTIVE_SELECTOR);
+    const next = hitInteractive ? null : panelId;
+    setHoveredHeaderPanel((prev) => (prev === next ? prev : next));
+  };
+
+  // iframe 单面板模式：自动打开对应面板 + 隐藏导航 + 处理关闭 postMessage
+  useEffect(() => {
+    if (!isPanelOnly) return;
+    setLeftOpen(false);
+    setSectionGrow(0);
+    setSecondRightGrow(0);
+    // 新窗口只还原主窗口里当前聚焦的那个页面（tab）
+    const initialTab = new URLSearchParams(window.location.search).get('tab');
+    const validTab = initialTab && allRightTabsMap[initialTab] ? initialTab : null;
+    if (panelMode === 'first') {
+      setRightOpen(true);
+      setSecondRightOpen(false);
+      setSecondRightGrow(0);
+      if (validTab) {
+        setRightTabs([validTab]);
+        setRightTab(validTab);
+      }
+    } else if (panelMode === 'second') {
+      setRightOpen(false);
+      setSecondRightOpen(true);
+      if (validTab) {
+        setSecondRightTabs([validTab]);
+        setSecondRightTab(validTab);
+      }
+    }
+    // postMessage 监听：父窗口请求关闭
+    const handler = (e) => {
+      if (e.data === 'CLOSE_PANEL_WINDOW') window.close();
+    };
+    window.addEventListener('message', handler);
+    return () => window.removeEventListener('message', handler);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // 左/右栏开合动画期间临时裁剪溢出，避免内容先于宽度变化溢出
   const [leftAnimating, setLeftAnimating] = useState(false);
   const [rightAnimating, setRightAnimating] = useState(false);
@@ -2259,54 +2500,84 @@ export default function PMO() {
     return () => window.removeEventListener('keydown', handleEscape);
   }, []);
 
-  // 分隔条拖拽处理 —— 桌面端对话面板与右栏之间
+  // 分隔条通用拖拽处理 —— 纯 clientX 计算 + 禁用 transition，根治抖动
   useEffect(() => {
     if (!isDraggingSplit) return;
 
-    const mainEl = document.querySelector('main');
-    const sectionEl = document.querySelector('section[aria-label="专家对话"]');
-    if (!mainEl || !sectionEl) return;
+    const dragInfo = draggingRef.current;
+    if (!dragInfo) return;
+    const { pointerId, startX, pxPerGrow, primary, secondary, sign,
+            startPrimary, startS, startD, secondOpen, minPrimary, maxPrimary } = dragInfo;
 
-    // 拖拽开始时只计算一次常量
-    const mainRect = mainEl.getBoundingClientRect();
-    const sectionRect = sectionEl.getBoundingClientRect();
-    const leftPanelWidth = sectionRect.left - mainRect.left;
-    const usableWidth = mainRect.width - leftPanelWidth - 4;
+    const mainEl = document.querySelector('main');
+    mainEl?.classList.add('no-transition');
+
+    // 预取元素引用，拖拽中纯 DOM 操作
+    const sectionEl = document.querySelector('section[aria-label="专家对话"]');
+    const aside1El = document.querySelector('aside[aria-label="工作流程与产物"][data-panel="first"]');
+    const aside2El = document.querySelector('aside[aria-label="工作流程与产物"][data-panel="second"]');
+    const totalGrow = 10;
 
     let rafId = null;
-    let pendingClientX = 0;
+    let latestClientX = startX;
+    let finalS = startS;
+    let finalD = startD;
 
-    const scheduleUpdate = () => {
+    const commit = () => {
       rafId = null;
-      const sectionWidth = pendingClientX - mainRect.left - leftPanelWidth;
-      const ratio = sectionWidth / usableWidth;
-      const grow = Math.round(3 + ratio * 6);
-      setSectionGrow((prev) => {
-        const next = Math.max(3, Math.min(9, grow));
-        // 相同值跳过，避免不必要的 re-render
-        return next === prev ? prev : next;
-      });
+      const deltaX = (latestClientX - startX) * sign;
+      let nextPrimary = startPrimary + deltaX / pxPerGrow;
+      nextPrimary = Math.max(minPrimary, Math.min(maxPrimary, nextPrimary));
+      // 分隔条两侧互相让步：主面板变化的量，由次面板反向吃掉
+      const shift = nextPrimary - startPrimary;
+      const nextS = primary === 'section'
+        ? nextPrimary
+        : (secondary === 'section' ? startS - shift : startS);
+      const nextD = primary === 'second'
+        ? nextPrimary
+        : (secondary === 'second' ? startD - shift : startD);
+      finalS = nextS;
+      finalD = nextD;
+
+      // 三个面板按 grow 身份更新，与视觉顺序无关。
+      // aside1 的 grow 必须与 React 渲染口径完全一致：second 未打开时不参与分配，
+      // 否则三栏 grow 之和会偏离 10，导致面板宽度与鼠标位移不成正比（拖起来「不跟手」）。
+      if (sectionEl) sectionEl.style.flex = `${nextS} 1 0%`;
+      if (aside2El) aside2El.style.flex = `${nextD} 1 0%`;
+      if (aside1El) aside1El.style.flex = `${totalGrow - nextS - (secondOpen ? nextD : 0)} 1 0%`;
     };
 
     const onMove = (event) => {
-      pendingClientX = event.clientX;
-      if (rafId === null) rafId = requestAnimationFrame(scheduleUpdate);
+      latestClientX = event.clientX;
+      if (rafId === null) rafId = requestAnimationFrame(commit);
     };
-    const onUp = () => {
+    const onUp = (event) => {
       if (rafId !== null) cancelAnimationFrame(rafId);
-      setIsDraggingSplit(false);
+      mainEl?.classList.remove('no-transition');
+      // 一次性提交最终值
+      setSectionGrow((prev) => (finalS === prev ? prev : finalS));
+      setSecondRightGrow((prev) => (finalD === prev ? prev : finalD));
+      setIsDraggingSplit(null);
+      draggingRef.current = null;
+      try { event.currentTarget?.releasePointerCapture?.(pointerId); } catch {}
     };
 
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
     document.body.style.cursor = 'col-resize';
     document.body.style.userSelect = 'none';
+    document.body.style.webkitUserSelect = 'none';
+
     return () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
       document.body.style.cursor = '';
       document.body.style.userSelect = '';
+      document.body.style.webkitUserSelect = '';
       if (rafId !== null) cancelAnimationFrame(rafId);
+      mainEl?.classList.remove('no-transition');
     };
   }, [isDraggingSplit]);
 
@@ -2357,6 +2628,66 @@ export default function PMO() {
     });
   };
 
+  const toggleSecondRight = (tab) => {
+    if (tab) {
+      setSecondRightTabs((tabs) => (tabs.includes(tab) ? tabs : [...tabs, tab]));
+      setSecondRightTab(tab);
+      setSecondRightOpen(true);
+      setSectionGrow(THREE_COL_GROW); // 切到三栏：1:1:1
+      setSecondRightGrow(THREE_COL_GROW);
+    } else {
+      setSecondRightOpen((open) => {
+        if (open) setSectionGrow(6); // 关闭第二栏回两栏：6:4
+        return !open;
+      });
+    }
+  };
+
+  const openEmptySecondRight = () => {
+    setSecondRightTabs([]);
+    setSecondRightTab(null);
+    setSecondRightOpen(true);
+    setSectionGrow(THREE_COL_GROW); // 切到三栏：1:1:1
+    setSecondRightGrow(THREE_COL_GROW);
+  };
+
+  const openEmptyFirstRight = () => {
+    setRightTabs([]);
+    setRightTab(null);
+    setRightOpen(true);
+    setSectionGrow(THREE_COL_GROW); // 切到三栏：1:1:1
+    setSecondRightGrow(THREE_COL_GROW);
+  };
+
+  const closeSecondRightTab = (tabId) => {
+    setSecondRightTabs((tabs) => {
+      const idx = tabs.indexOf(tabId);
+      const next = tabs.filter((t) => t !== tabId);
+      if (secondRightTab === tabId) {
+        if (next.length === 0) {
+          setSecondRightTab(null);
+        } else {
+          const switchTo = next[Math.max(0, idx - 1)];
+          setSecondRightTab(switchTo);
+        }
+      }
+      return next;
+    });
+  };
+
+  const addSecondRightTab = () => {
+    setDynamicTabCount((c) => {
+      const nextCount = c + 1;
+      const newId = `custom-${nextCount}`;
+      const newTab = { id: newId, label: `自定义 ${nextCount}` };
+      allRightTabsMap[newId] = newTab;
+      setSecondRightTabs((tabs) => [...tabs, newId]);
+      setSecondRightTab(newId);
+      setSecondRightOpen(true);
+      return nextCount;
+    });
+  };
+
   const handleExpertChange = (expert) => {
     setActiveExpert(expert.id);
     setActiveHistory(null);
@@ -2394,12 +2725,345 @@ export default function PMO() {
     }, 1000);
   };
 
+  const renderDivider = (leftId, rightId) => {
+    if (isPanelOnly) return null;
+
+    // 分隔条两侧的面板互相让步：把一侧拖宽的同时，另一侧等量变窄。
+    // 'first' 的 grow 由另外两个推导，不能直接改，因此：
+    // - 一侧是 first → 只调整另一侧（first 自动反向变化）
+    // - 两侧都不是 first → 同时调整两侧（一个增、一个减，first 保持不变）
+    const leftIsFirst = leftId === 'first';
+    const rightIsFirst = rightId === 'first';
+    let primary, secondary, sign;
+    if (leftIsFirst) {
+      primary = rightId;
+      secondary = null;
+      sign = -1; // first 在左侧：向右拖是 first 变宽、右侧面板变窄
+    } else if (rightIsFirst) {
+      primary = leftId;
+      secondary = null;
+      sign = 1; // first 在右侧：向右拖是左侧面板变宽
+    } else {
+      primary = leftId;
+      secondary = rightId;
+      sign = 1; // 两侧都不是 first：左侧变宽、右侧变窄
+    }
+    if (primary !== 'section' && primary !== 'second') return null;
+    if (secondary && secondary !== 'section' && secondary !== 'second') return null;
+
+    const dividerKey = `${leftId}-${rightId}`;
+    const dividerOrder = Math.min(panelOrder.indexOf(leftId), panelOrder.indexOf(rightId));
+    const isDragging = isDraggingSplit === dividerKey;
+
+    const TOTAL_GROW = 10;
+    const MIN_GROW = 1.5; // 单面板最小 grow，保证三栏时不会出现 0/负宽度
+
+    return (
+      <div
+        key={`divider-${leftId}-${rightId}`}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="拖拽调整面板宽度"
+        style={{ order: dividerOrder }}
+        onPointerDown={(event) => {
+          const startS = sectionGrow;
+          const startD = secondRightGrow;
+          const startPrimary = primary === 'section' ? startS : startD;
+          const primaryEl = document.querySelector(
+            primary === 'section' ? 'section[aria-label="专家对话"]' : 'aside[data-panel="second"]'
+          );
+          const primaryWidth = primaryEl?.getBoundingClientRect().width ?? (primary === 'section' ? 400 : 300);
+          const pxPerGrow = Math.max(20, primaryWidth / Math.max(1, startPrimary));
+
+          let minPrimary = MIN_GROW;
+          let maxPrimary;
+          if (!secondary) {
+            // 只调一个面板，另一个不动，剩余空间由 first 吸收
+            maxPrimary = primary === 'section'
+              ? (secondRightOpen ? TOTAL_GROW - startD : TOTAL_GROW) - MIN_GROW
+              : TOTAL_GROW - startS - MIN_GROW;
+          } else {
+            // 两个面板此消彼长，grow 之和保持不变，各自都要留出最小宽度
+            const sum = startS + startD;
+            maxPrimary = Math.min(sum, TOTAL_GROW - MIN_GROW) - MIN_GROW;
+          }
+          // 起始值一定落在可拖范围内，避免按下后第一帧被 clamp 硬拽造成跳变
+          minPrimary = Math.min(minPrimary, startPrimary);
+          maxPrimary = Math.max(maxPrimary, startPrimary);
+
+          draggingRef.current = {
+            pointerId: event.pointerId,
+            startX: event.clientX,
+            pxPerGrow,
+            primary,
+            secondary,
+            sign,
+            startPrimary,
+            startS,
+            startD,
+            secondOpen: secondRightOpen,
+            minPrimary,
+            maxPrimary,
+          };
+          try { event.currentTarget.setPointerCapture(event.pointerId); } catch {}
+          setIsDraggingSplit(dividerKey);
+        }}
+        className={`group relative hidden h-full shrink-0 cursor-col-resize -mx-[3px] transition-[width,margin,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] xl:flex items-center w-0 ${
+          isDragging ? 'opacity-100' : 'opacity-0 hover:opacity-100'
+        }`}
+      >
+        <div className="absolute inset-y-2 left-1/2 w-px -translate-x-1/2 bg-transparent group-hover:bg-primary/30 transition-colors" />
+        <div className={`absolute left-1/2 top-1/2 h-10 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary transition-opacity ${isDragging ? 'opacity-100 scale-110' : 'opacity-0 group-hover:opacity-100'}`} />
+        {isDragging && <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[6px] bg-primary/5 rounded-full" />}
+      </div>
+    );
+  };
+
+  const panelElements = [];
+  // 只有一个面板时没有可互换的对象，关闭所有拖拽换位相关的交互与视觉
+  const swapEnabled = !isPanelOnly && panelOrder.length > 1;
+  for (let i = 0; i < panelOrder.length; i++) {
+    const id = panelOrder[i];
+    if (id === 'section') {
+      if (isPanelOnly) continue;
+      const isDragging = draggingPanel === 'section';
+      const isOver = dragOverPanel === 'section';
+      const isHeaderHover = swapEnabled && hoveredHeaderPanel === 'section';
+      panelElements.push(
+        <section
+          key="section"
+          className={[
+            'panel relative flex min-w-0 flex-col gap-4 rounded-2xl p-3 sm:p-4',
+            isDragging || isOver ? 'transition-none' : 'transition-[opacity,box-shadow,border-color] duration-150',
+            isDragging ? 'opacity-50 ring-2 ring-primary/60' : '',
+            isOver ? 'ring-2 ring-primary border-primary/50' : '',
+            !isDragging && !isOver && isHeaderHover ? 'ring-1 ring-primary/40' : '',
+          ].join(' ')}
+          style={{ flex: sectionGrow ? `${sectionGrow} 1 0%` : '1 1 auto', minWidth: 0, order: i }}
+          aria-label="专家对话"
+          onDragEnter={swapEnabled ? (e) => handlePanelDragEnter('section', e) : undefined}
+          onDragOver={swapEnabled ? handlePanelDragOver : undefined}
+          onDragLeave={swapEnabled ? (e) => handlePanelDragLeave('section', e) : undefined}
+          onDrop={swapEnabled ? (e) => handlePanelDrop('section', e) : undefined}
+        >
+          <header
+            className={[
+              'relative z-30 flex min-h-10 shrink-0 items-center gap-2 sm:gap-3',
+              swapEnabled ? 'cursor-move select-none' : '',
+            ].join(' ')}
+            draggable={swapEnabled}
+            onDragStart={swapEnabled ? (e) => handlePanelDragStart('section', e) : undefined}
+            onDragEnd={swapEnabled ? handlePanelDragEnd : undefined}
+            onMouseMove={swapEnabled ? (e) => handleHeaderHoverMove('section', e) : undefined}
+            onMouseLeave={swapEnabled ? () => setHoveredHeaderPanel(null) : undefined}
+          >
+            {i === 0 && (
+              <IconButton
+                label={leftOpen ? '收起导航' : '展开导航'}
+                icon={<DesignIcon name="svg_c6313bc0.svg" className={`h-[18px] w-[18px] transition-transform ${leftOpen ? 'rotate-180' : ''}`} />}
+                onClick={toggleLeft}
+              />
+            )}
+            <div className="flex min-w-0 items-center gap-2 sm:gap-4">
+              <h1 className="shrink-0 text-base font-bold leading-6 text-[#333]">{workspace}</h1>
+              <div className="relative hidden min-[420px]:block">
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setOpenMenu((menu) => menu === 'project' ? null : 'project');
+                  }}
+                  className="flex max-w-[190px] items-center gap-2 rounded-[80px] bg-primary/10 px-3 py-2 text-primary sm:px-4"
+                  aria-expanded={openMenu === 'project'}
+                >
+                  <span className="truncate text-sm leading-[22px]">{project}</span>
+                  <DesignIcon name="svg_79f34d28.svg" className={`h-[9px] w-[9px] shrink-0 transition-transform ${openMenu === 'project' ? 'rotate-90' : ''}`} />
+                </button>
+                {openMenu === 'project' && (
+                  <div className="absolute left-0 top-full z-[80] mt-2 w-56 animate-fade-up rounded-xl border border-[#E9EDF7] bg-white p-2 shadow-panel">
+                    {projectData.map((item) => (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => {
+                          setProject(item);
+                          setOpenMenu(null);
+                          showToast(`已切换至${item}`);
+                        }}
+                        className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm text-ink hover:bg-[#F0F5FF]"
+                      >
+                        {item}
+                        {project === item && <Check className="h-4 w-4 text-primary" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
+              <div className="flex items-center gap-0.5 rounded-[80px] px-1 backdrop-blur-[10px] sm:gap-2 sm:px-2">
+                <IconButton label="流程" icon="svg_da03343c.svg" onClick={() => toggleRight('workflow')} />
+                <IconButton label="对话" icon="svg_2fbce20c.svg" onClick={() => toggleRight('chat')} className="hidden sm:flex" />
+                <IconButton label="产物" icon="svg_3f13e32d.svg" onClick={() => toggleRight('artifact')} />
+              </div>
+              {!rightOpen && !secondRightOpen && (
+                <IconButton label="展开右栏" icon="svg_4be71c22.svg" onClick={() => toggleRight()} />
+              )}
+            </div>
+          </header>
+          <div className="mx-auto w-full max-w-[1200px] min-h-0 flex-1 flex-col flex">
+            <div className="relative min-h-0 flex-1">
+              <div
+                ref={chatScrollRef}
+                onScroll={updateChatScroll}
+                className="soft-scrollbar h-full overflow-y-auto px-0 py-4 sm:px-[30px]"
+              >
+                <div className="relative mb-8 h-[22px] shrink-0">
+                  <div className="absolute inset-x-0 top-1/2 border-t border-[#E9EDF7]" />
+                  <div className="absolute left-0 top-0 max-w-[calc(100%-16px)] rounded bg-white px-2 sm:left-4 sm:px-4">
+                    <p className="truncate text-xs leading-[22px] text-[#41475E]/50 sm:text-sm">
+                      {workspace} · {project} · 业务场景共 {workflowData.length} 个环节 · 当前{' '}
+                      {workflowData.find((step) => step.id === selectedStep)?.title}
+                    </p>
+                  </div>
+                </div>
+                <div className="space-y-8">
+                  {messages.map((message) => <ChatMessage key={message.id} message={message} />)}
+                  {isTyping && <TypingMessage />}
+                  <div ref={messageEndRef} />
+                </div>
+              </div>
+              {chatScroll.canUp && (
+                <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-3 bg-gradient-to-b from-white to-transparent" />
+              )}
+              {chatScroll.canDown && (
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-3 bg-gradient-to-t from-white to-transparent" />
+              )}
+            </div>
+            <ChatComposer
+              input={input}
+              setInput={setInput}
+              attachment={attachment}
+              setAttachment={setAttachment}
+              blueprintEnabled={blueprintEnabled}
+              setBlueprintEnabled={setBlueprintEnabled}
+              isTyping={isTyping}
+              onSend={handleSend}
+              showToast={showToast}
+              prompts={promptByWorkspace[workspace] ?? promptData}
+            />
+          </div>
+        </section>
+      );
+    } else if (id === 'first') {
+      if (!rightOpen) continue;
+      const isDragging = draggingPanel === 'first';
+      const isOver = dragOverPanel === 'first';
+      const isHeaderHover = swapEnabled && hoveredHeaderPanel === 'first';
+      panelElements.push(
+        <RightPanel
+          key="first"
+          data-panel="first"
+          panelId="first"
+          open={true}
+          animating={!secondRightOpen && rightAnimating}
+          rightTab={rightTab}
+          setRightTab={setRightTab}
+          rightTabs={rightTabs}
+          closeRightTab={closeRightTab}
+          addRightTab={addRightTab}
+          openTab={toggleRight}
+          selectedStep={selectedStep}
+          setSelectedStep={setSelectedStep}
+          onClose={() => { setRightOpen(false); setSectionGrow(6); }}
+          showToast={showToast}
+          style={{ flex: isPanelOnly ? '1 1 0%' : `${10 - sectionGrow - (secondRightOpen ? secondRightGrow : 0)} 1 0%`, minWidth: 0, borderRadius: isPanelOnly ? 0 : undefined, order: i }}
+          splitEnabled={!secondRightOpen}
+          onSplitClick={openEmptySecondRight}
+          panelMode={isPanelOnly}
+          dragClass={swapEnabled ? [
+            isDragging || isOver ? 'transition-none' : 'transition-[opacity,box-shadow,border-color] duration-150',
+            isDragging ? 'opacity-50 ring-2 ring-primary/60' : '',
+            isOver ? 'ring-2 ring-primary border-primary/50' : '',
+            !isDragging && !isOver && isHeaderHover ? 'ring-1 ring-primary/40' : '',
+          ].join(' ') : ''}
+          headerDraggable={swapEnabled}
+          onHeaderDragStart={swapEnabled ? (e) => handlePanelDragStart('first', e) : undefined}
+          onHeaderDragEnd={swapEnabled ? handlePanelDragEnd : undefined}
+          onHeaderMouseMove={swapEnabled ? (e) => handleHeaderHoverMove('first', e) : undefined}
+          onHeaderMouseLeave={swapEnabled ? () => setHoveredHeaderPanel(null) : undefined}
+          onDragEnter={swapEnabled ? (e) => handlePanelDragEnter('first', e) : undefined}
+          onDragOver={swapEnabled ? handlePanelDragOver : undefined}
+          onDragLeave={swapEnabled ? (e) => handlePanelDragLeave('first', e) : undefined}
+          onDrop={swapEnabled ? (e) => handlePanelDrop('first', e) : undefined}
+          showCollapseNav={!isPanelOnly && i === 0}
+          leftNavOpen={leftOpen}
+          onCollapseNav={toggleLeft}
+        />
+      );
+    } else if (id === 'second') {
+      if (!secondRightOpen) continue;
+      const isDragging = draggingPanel === 'second';
+      const isOver = dragOverPanel === 'second';
+      const isHeaderHover = swapEnabled && hoveredHeaderPanel === 'second';
+      panelElements.push(
+        <RightPanel
+          key="second"
+          data-panel="second"
+          panelId="second"
+          open={true}
+          animating={false}
+          rightTab={secondRightTab}
+          setRightTab={setSecondRightTab}
+          rightTabs={secondRightTabs}
+          closeRightTab={closeSecondRightTab}
+          addRightTab={addSecondRightTab}
+          openTab={toggleSecondRight}
+          selectedStep={selectedStep}
+          setSelectedStep={setSelectedStep}
+          onClose={() => { setSecondRightOpen(false); setSectionGrow(6); }}
+          showToast={showToast}
+          style={{ flex: isPanelOnly ? '1 1 0%' : `${secondRightGrow} 1 0%`, minWidth: 0, borderRadius: isPanelOnly ? 0 : undefined, order: i }}
+          splitEnabled={!rightOpen}
+          onSplitClick={openEmptyFirstRight}
+          panelMode={isPanelOnly}
+          dragClass={swapEnabled ? [
+            isDragging || isOver ? 'transition-none' : 'transition-[opacity,box-shadow,border-color] duration-150',
+            isDragging ? 'opacity-50 ring-2 ring-primary/60' : '',
+            isOver ? 'ring-2 ring-primary border-primary/50' : '',
+            !isDragging && !isOver && isHeaderHover ? 'ring-1 ring-primary/40' : '',
+          ].join(' ') : ''}
+          headerDraggable={swapEnabled}
+          onHeaderDragStart={swapEnabled ? (e) => handlePanelDragStart('second', e) : undefined}
+          onHeaderDragEnd={swapEnabled ? handlePanelDragEnd : undefined}
+          onHeaderMouseMove={swapEnabled ? (e) => handleHeaderHoverMove('second', e) : undefined}
+          onHeaderMouseLeave={swapEnabled ? () => setHoveredHeaderPanel(null) : undefined}
+          onDragEnter={swapEnabled ? (e) => handlePanelDragEnter('second', e) : undefined}
+          onDragOver={swapEnabled ? handlePanelDragOver : undefined}
+          onDragLeave={swapEnabled ? (e) => handlePanelDragLeave('second', e) : undefined}
+          onDrop={swapEnabled ? (e) => handlePanelDrop('second', e) : undefined}
+          showCollapseNav={!isPanelOnly && i === 0}
+          leftNavOpen={leftOpen}
+          onCollapseNav={toggleLeft}
+        />
+      );
+    }
+    if (i < panelOrder.length - 1) {
+      const divider = renderDivider(id, panelOrder[i + 1]);
+      if (divider) panelElements.push(divider);
+    }
+  }
+
   return (
     <main
-      className="flex h-[100dvh] min-h-[620px] w-full gap-[6px] overflow-hidden bg-canvas bg-cover bg-center bg-no-repeat p-3 text-ink"
-      style={{ backgroundImage: 'url(/asset/images/bg-space.png)' }}
+      className={[
+        'flex h-[100dvh] min-h-[620px] w-full overflow-hidden bg-canvas bg-cover bg-center bg-no-repeat text-ink',
+        isPanelOnly ? 'gap-0 p-0' : 'gap-[6px] p-3',
+      ].join(' ')}
+      style={{ backgroundImage: isPanelOnly ? 'none' : 'url(/asset/images/bg-space.png)' }}
       onClick={() => setOpenMenu(null)}
     >
+      {!isPanelOnly && (
       <div
         className={[
           'relative flex min-h-0 shrink-0 items-start transition-[width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
@@ -2445,142 +3109,17 @@ export default function PMO() {
             showToast={showToast}
           />
       </div>
+      )}
 
-      {leftOpen && (
+      {!isPanelOnly && leftOpen && (
         <button type="button" aria-label="关闭导航" onClick={() => setLeftOpen(false)} className="fixed inset-0 z-40 bg-[#1B2559]/20 backdrop-blur-[2px] transition-opacity duration-300 md:hidden" />
       )}
 
-      <section className="panel relative flex min-w-0 flex-col gap-4 p-3 sm:p-4 xl:flex-none" style={{ flex: rightOpen ? `${sectionGrow} 1 0%` : '1 1 auto', minWidth: 0 }} aria-label="专家对话">
-        <header className="relative z-30 flex min-h-10 shrink-0 items-center gap-2 sm:gap-3">
-          <IconButton
-            label={leftOpen ? '收起导航' : '展开导航'}
-            icon={<DesignIcon name="svg_c6313bc0.svg" className={`h-[18px] w-[18px] transition-transform ${leftOpen ? 'rotate-180' : ''}`} />}
-            onClick={toggleLeft}
-          />
-          <div className="flex min-w-0 items-center gap-2 sm:gap-4">
-            <h1 className="shrink-0 text-base font-bold leading-6 text-[#333]">{workspace}</h1>
-            <div className="relative hidden min-[420px]:block">
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setOpenMenu((menu) => menu === 'project' ? null : 'project');
-                }}
-                className="flex max-w-[190px] items-center gap-2 rounded-[80px] bg-primary/10 px-3 py-2 text-primary sm:px-4"
-                aria-expanded={openMenu === 'project'}
-              >
-                <span className="truncate text-sm leading-[22px]">{project}</span>
-                <DesignIcon name="svg_79f34d28.svg" className={`h-[9px] w-[9px] shrink-0 transition-transform ${openMenu === 'project' ? 'rotate-90' : ''}`} />
-              </button>
-              {openMenu === 'project' && (
-                <div className="absolute left-0 top-full z-[80] mt-2 w-56 animate-fade-up rounded-xl border border-[#E9EDF7] bg-white p-2 shadow-panel">
-                  {projectData.map((item) => (
-                    <button
-                      key={item}
-                      type="button"
-                      onClick={() => {
-                        setProject(item);
-                        setOpenMenu(null);
-                        showToast(`已切换至${item}`);
-                      }}
-                      className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm text-ink hover:bg-[#F0F5FF]"
-                    >
-                      {item}
-                      {project === item && <Check className="h-4 w-4 text-primary" />}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-          <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
-            <div className="flex items-center gap-0.5 rounded-[80px] px-1 backdrop-blur-[10px] sm:gap-2 sm:px-2">
-              <IconButton label="流程" icon="svg_da03343c.svg" onClick={() => toggleRight('workflow')} />
-              <IconButton label="对话" icon="svg_2fbce20c.svg" onClick={() => toggleRight('chat')} className="hidden sm:flex" />
-              <IconButton label="产物" icon="svg_3f13e32d.svg" onClick={() => toggleRight('artifact')} />
-            </div>
-            {!rightOpen && (
-              <IconButton label="展开右栏" icon="svg_4be71c22.svg" onClick={() => toggleRight()} />
-            )}
-          </div>
-        </header>
-
-        <div className="mx-auto w-full max-w-[1200px] min-h-0 flex-1 flex-col flex">
-          <div className="relative min-h-0 flex-1">
-            <div
-              ref={chatScrollRef}
-              onScroll={updateChatScroll}
-              className="soft-scrollbar h-full overflow-y-auto px-0 py-4 sm:px-[30px]"
-            >
-              <div className="relative mb-8 h-[22px] shrink-0">
-                <div className="absolute inset-x-0 top-1/2 border-t border-[#E9EDF7]" />
-                <div className="absolute left-0 top-0 max-w-[calc(100%-16px)] rounded bg-white px-2 sm:left-4 sm:px-4">
-                  <p className="truncate text-xs leading-[22px] text-[#41475E]/50 sm:text-sm">
-                    {workspace} · {project} · 业务场景共 {workflowData.length} 个环节 · 当前{' '}
-                    {workflowData.find((step) => step.id === selectedStep)?.title}
-                  </p>
-                </div>
-              </div>
-              <div className="space-y-8">
-                {messages.map((message) => <ChatMessage key={message.id} message={message} />)}
-                {isTyping && <TypingMessage />}
-                <div ref={messageEndRef} />
-              </div>
-            </div>
-            {chatScroll.canUp && (
-              <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-3 bg-gradient-to-b from-white to-transparent" />
-            )}
-            {chatScroll.canDown && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-3 bg-gradient-to-t from-white to-transparent" />
-            )}
-          </div>
-          <ChatComposer
-            input={input}
-            setInput={setInput}
-            attachment={attachment}
-            setAttachment={setAttachment}
-            blueprintEnabled={blueprintEnabled}
-            setBlueprintEnabled={setBlueprintEnabled}
-            isTyping={isTyping}
-            onSend={handleSend}
-            showToast={showToast}
-            prompts={promptByWorkspace[workspace] ?? promptData}
-          />
-        </div>
-      </section>
-
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="拖拽调整面板宽度"
-        onMouseDown={() => setIsDraggingSplit(true)}
-        className={`group relative hidden h-full shrink-0 cursor-col-resize transition-[width,margin,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] xl:block ${
-          rightOpen ? 'w-1' : 'pointer-events-none -mx-[6px] w-0'
-        } ${isDraggingSplit ? 'opacity-100' : 'opacity-0 hover:opacity-100'} `}
-      >
-        <div className="absolute inset-y-2 left-1/2 w-px -translate-x-1/2 bg-transparent group-hover:bg-primary/30 transition-colors" />
-        <div className={`absolute left-1/2 top-1/2 h-10 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary transition-opacity ${isDraggingSplit ? 'opacity-100 scale-110' : 'opacity-0 group-hover:opacity-100'}`} />
-        {isDraggingSplit && <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[6px] bg-primary/5 rounded-full" />}
-      </div>
-
-      {rightOpen && (
-        <button type="button" aria-label="关闭右栏" onClick={() => setRightOpen(false)} className="fixed inset-0 z-40 bg-[#1B2559]/20 backdrop-blur-[2px] transition-opacity duration-300 xl:hidden" />
+      {!isPanelOnly && (rightOpen || secondRightOpen) && (
+        <button type="button" aria-label="关闭右栏" onClick={() => { setRightOpen(false); setSecondRightOpen(false); setSectionGrow(6); }} className="fixed inset-0 z-40 bg-[#1B2559]/20 backdrop-blur-[2px] transition-opacity duration-300 xl:hidden" />
       )}
-      <RightPanel
-        open={rightOpen}
-        animating={rightAnimating}
-        rightTab={rightTab}
-        setRightTab={setRightTab}
-        rightTabs={rightTabs}
-        closeRightTab={closeRightTab}
-        addRightTab={addRightTab}
-        openTab={toggleRight}
-        selectedStep={selectedStep}
-        setSelectedStep={setSelectedStep}
-        onClose={() => setRightOpen(false)}
-        showToast={showToast}
-        asideGrow={12 - sectionGrow}
-      />
+
+      {panelElements}
 
       {toast && (
         <div role="status" className="fixed bottom-5 left-1/2 z-[100] flex max-w-[calc(100vw-32px)] -translate-x-1/2 animate-fade-up items-center gap-2 rounded-full bg-[#1B2559] px-4 py-2.5 text-sm text-white shadow-panel">

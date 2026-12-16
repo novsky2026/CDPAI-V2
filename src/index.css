@@ -119,6 +119,14 @@
     scrollbar-gutter: stable;
   }
 
+  /* 拖拽分隔条时临时禁用所有 transition，防止 width 变化与 300ms 过渡打架 → 抖动/卡壳。
+     这里刻意不禁用 animation：一旦禁用，释放鼠标移除本类时，面板内的入场动画会被重新触发，
+     看起来就像刚拖完尺寸后内容又「重新载入」了一次。 */
+  .no-transition,
+  .no-transition * {
+    transition: none !important;
+  }
+
   /* 发送按钮激活后的循环微动效 */
   .send-icon-fly {
     transform-origin: 50% 50%;
