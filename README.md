@@ -1,10 +1,10 @@
-# CDP AI 平台 V2 · 启元算薪工作空间
+# WorkLife AI 平台 V2 · 工作空间
 
 算薪专家工作空间的交互演示站：以「启元集团 12 月度算薪」为业务场景，演示从数据采集、规则配置、核算计算、异常核对到审批发放的全流程工作空间界面。
 
 ## 预览与访问
 
-- 在线预览（公开）：https://37pa4pzib0dbij6ck9j.traesite.cn
+- 在线预览（公开）：[https://37pa4pzib0dbij6ck9j.traesite.cn](https://37pw3rrgvtikw2u5qds.traesite.cn/)
 - 源码仓库：https://github.com/novsky2026/CDPAI-V2
 
 ## 技术栈
