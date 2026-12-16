@@ -52,8 +52,40 @@ const allRightTabs = [
 ];
 const allRightTabsMap = Object.fromEntries(allRightTabs.map((t) => [t.id, t]));
 
-// 三栏时三个面板等宽（1:1:1），面板 grow 总基准为 10
-const THREE_COL_GROW = 10 / 3;
+// 面板 grow 总基准为 10；三栏默认 2.5:5:2.5（中间面板 5，左右各 2.5），两栏默认 6:4
+const GROW = {
+  total: 10,
+  side: 2.5,    // 三栏左右侧栏
+  middle: 5,    // 三栏中间面板
+  twoMain: 6,   // 两栏主面板（对话）
+  twoSide: 4,   // 两栏侧栏
+  min: 1.5,     // 分隔条拖拽最小 grow
+};
+
+/**
+ * 根据 panelOrder 中各面板位置，计算 sectionGrow / secondRightGrow 的默认值。
+ * 三栏：中间位置（index=1）面板 grow=5，左右=2.5
+ * 两栏：对话面板 grow=6，侧栏=4
+ * 未知面板一律按「侧栏」默认值处理。
+ */
+function computeDefaultGrows(panelOrder) {
+  const len = panelOrder.length;
+  const sectionIdx = panelOrder.indexOf('section');
+  const secondIdx = panelOrder.indexOf('second');
+  const firstIdx = panelOrder.indexOf('first');
+  let sectionGrow, secondRightGrow;
+  if (len === 3) {
+    sectionGrow = sectionIdx === 1 ? GROW.middle : GROW.side;
+    secondRightGrow = secondIdx === 1 ? GROW.middle : GROW.side;
+  } else if (len === 2) {
+    sectionGrow = GROW.twoMain;
+    secondRightGrow = 0;
+  } else {
+    sectionGrow = GROW.twoMain;
+    secondRightGrow = 0;
+  }
+  return { sectionGrow, secondRightGrow };
+}
 
 const expertData = [
   {
@@ -2287,12 +2319,18 @@ export default function PMO() {
   const [blueprintEnabled, setBlueprintEnabled] = useState(true);
   const [isTyping, setIsTyping] = useState(false);
   const [toast, setToast] = useState(null);
-  const [sectionGrow, setSectionGrow] = useState(6); // 对话面板 flex-grow；两栏默认 6（6:4），三栏切到 10/3（1:1:1）
-  const [secondRightGrow, setSecondRightGrow] = useState(THREE_COL_GROW); // 第二右栏 grow；三栏默认 10/3，与另两个等宽
+  const INITIAL_PANEL_ORDER = ['section', 'first'];
+  const initialGrows = computeDefaultGrows(INITIAL_PANEL_ORDER);
+
+  const [sectionGrow, setSectionGrow] = useState(initialGrows.sectionGrow);
+  const [secondRightGrow, setSecondRightGrow] = useState(initialGrows.secondRightGrow);
   const [isDraggingSplit, setIsDraggingSplit] = useState(null); // null | 'section' | 'right'
   const draggingRef = useRef(null);
   const [panelOrder, setPanelOrder] = useState(['section', 'first']); // 面板左右顺序
   const draggedPanelRef = useRef(null); // DnD 中被拖的面板 id
+  // 用户是否手动拖拽过分隔条调整面板宽度。true → 面板互换位置时保留 grow；false → 重置默认
+  const userTunedGrowRef = useRef(false);
+  const prevPanelLenRef = useRef(2); // 上一次 panelOrder 长度，用于判断栏数变化
 
   // 同步 panelOrder 与打开/关闭状态
   useEffect(() => {
@@ -2311,6 +2349,20 @@ export default function PMO() {
       return next;
     });
   }, [rightOpen, secondRightOpen]);
+
+  // panelOrder 每次变化（打开/关闭面板、面板互换位置）后：
+  // - 栏数变化 → 始终重置为按位置分配的默认值
+  // - 栏数不变且用户拖拽过分隔条（userTunedGrowRef=true）→ 保留用户手动调整的 grow
+  // - 栏数不变且未调过 → 重置默认
+  useEffect(() => {
+    const lenChanged = prevPanelLenRef.current !== panelOrder.length;
+    prevPanelLenRef.current = panelOrder.length;
+    if (userTunedGrowRef.current && !lenChanged) return; // 调过且只是位置互换 → 不动
+    userTunedGrowRef.current = false; // 重置默认后，下次就又是"未调过"状态
+    const { sectionGrow: s, secondRightGrow: d } = computeDefaultGrows(panelOrder);
+    setSectionGrow(s);
+    setSecondRightGrow(d);
+  }, [panelOrder]);
 
   // 预生成透明 drag image（只用一次即可）
   const blankDragImageRef = useRef(null);
@@ -2516,7 +2568,7 @@ export default function PMO() {
     const sectionEl = document.querySelector('section[aria-label="专家对话"]');
     const aside1El = document.querySelector('aside[aria-label="工作流程与产物"][data-panel="first"]');
     const aside2El = document.querySelector('aside[aria-label="工作流程与产物"][data-panel="second"]');
-    const totalGrow = 10;
+    const totalGrow = GROW.total;
 
     let rafId = null;
     let latestClientX = startX;
@@ -2557,6 +2609,7 @@ export default function PMO() {
       // 一次性提交最终值
       setSectionGrow((prev) => (finalS === prev ? prev : finalS));
       setSecondRightGrow((prev) => (finalD === prev ? prev : finalD));
+      userTunedGrowRef.current = true; // 用户手动调过 grow，面板互换时保留
       setIsDraggingSplit(null);
       draggingRef.current = null;
       try { event.currentTarget?.releasePointerCapture?.(pointerId); } catch {}
@@ -2633,13 +2686,8 @@ export default function PMO() {
       setSecondRightTabs((tabs) => (tabs.includes(tab) ? tabs : [...tabs, tab]));
       setSecondRightTab(tab);
       setSecondRightOpen(true);
-      setSectionGrow(THREE_COL_GROW); // 切到三栏：1:1:1
-      setSecondRightGrow(THREE_COL_GROW);
     } else {
-      setSecondRightOpen((open) => {
-        if (open) setSectionGrow(6); // 关闭第二栏回两栏：6:4
-        return !open;
-      });
+      setSecondRightOpen((open) => !open);
     }
   };
 
@@ -2647,16 +2695,12 @@ export default function PMO() {
     setSecondRightTabs([]);
     setSecondRightTab(null);
     setSecondRightOpen(true);
-    setSectionGrow(THREE_COL_GROW); // 切到三栏：1:1:1
-    setSecondRightGrow(THREE_COL_GROW);
   };
 
   const openEmptyFirstRight = () => {
     setRightTabs([]);
     setRightTab(null);
     setRightOpen(true);
-    setSectionGrow(THREE_COL_GROW); // 切到三栏：1:1:1
-    setSecondRightGrow(THREE_COL_GROW);
   };
 
   const closeSecondRightTab = (tabId) => {
@@ -2755,8 +2799,8 @@ export default function PMO() {
     const dividerOrder = Math.min(panelOrder.indexOf(leftId), panelOrder.indexOf(rightId));
     const isDragging = isDraggingSplit === dividerKey;
 
-    const TOTAL_GROW = 10;
-    const MIN_GROW = 1.5; // 单面板最小 grow，保证三栏时不会出现 0/负宽度
+    const TOTAL_GROW = GROW.total;
+    const MIN_GROW = GROW.min;
 
     return (
       <div
@@ -2975,9 +3019,9 @@ export default function PMO() {
           openTab={toggleRight}
           selectedStep={selectedStep}
           setSelectedStep={setSelectedStep}
-          onClose={() => { setRightOpen(false); setSectionGrow(6); }}
+          onClose={() => setRightOpen(false)}
           showToast={showToast}
-          style={{ flex: isPanelOnly ? '1 1 0%' : `${10 - sectionGrow - (secondRightOpen ? secondRightGrow : 0)} 1 0%`, minWidth: 0, borderRadius: isPanelOnly ? 0 : undefined, order: i }}
+          style={{ flex: isPanelOnly ? '1 1 0%' : `${GROW.total - sectionGrow - (secondRightOpen ? secondRightGrow : 0)} 1 0%`, minWidth: 0, borderRadius: isPanelOnly ? 0 : undefined, order: i }}
           splitEnabled={!secondRightOpen}
           onSplitClick={openEmptySecondRight}
           panelMode={isPanelOnly}
@@ -3021,7 +3065,7 @@ export default function PMO() {
           openTab={toggleSecondRight}
           selectedStep={selectedStep}
           setSelectedStep={setSelectedStep}
-          onClose={() => { setSecondRightOpen(false); setSectionGrow(6); }}
+          onClose={() => setSecondRightOpen(false)}
           showToast={showToast}
           style={{ flex: isPanelOnly ? '1 1 0%' : `${secondRightGrow} 1 0%`, minWidth: 0, borderRadius: isPanelOnly ? 0 : undefined, order: i }}
           splitEnabled={!rightOpen}
@@ -3116,7 +3160,7 @@ export default function PMO() {
       )}
 
       {!isPanelOnly && (rightOpen || secondRightOpen) && (
-        <button type="button" aria-label="关闭右栏" onClick={() => { setRightOpen(false); setSecondRightOpen(false); setSectionGrow(6); }} className="fixed inset-0 z-40 bg-[#1B2559]/20 backdrop-blur-[2px] transition-opacity duration-300 xl:hidden" />
+        <button type="button" aria-label="关闭右栏" onClick={() => { setRightOpen(false); setSecondRightOpen(false); }} className="fixed inset-0 z-40 bg-[#1B2559]/20 backdrop-blur-[2px] transition-opacity duration-300 xl:hidden" />
       )}
 
       {panelElements}
