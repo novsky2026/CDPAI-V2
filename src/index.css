@@ -218,6 +218,90 @@
   }
 }
 
+/* 面板拖拽换位 —— 松手落定时的「啪嗒」反馈：先微缩一下再弹回，
+   给用户一个"换对了、放稳了"的物理触感 */
+@keyframes drop-bounce {
+  0%   { transform: scale(1); }
+  35%  { transform: scale(0.985); }
+  70%  { transform: scale(1.01); }
+  100% { transform: scale(1); }
+}
+
+/* 被拖面板内部的目标指示条：在面板顶部显示一条渐变色带，
+   有呼吸感，明确告诉用户"就松手在这里" */
+@keyframes drop-indicator {
+  0%, 100% { opacity: 0.4; transform: scaleX(0.7); }
+  50%      { opacity: 1;   transform: scaleX(1);  }
+}
+
+/* 拖拽中，非 source/非 target 面板主动降低存在感 */
+.panel-dim {
+  opacity: 0.55;
+  filter: saturate(0.85);
+  transition: opacity 200ms ease, filter 200ms ease;
+}
+
+/* Source 面板：被抓起来了 —— 下沉+缩小+大阴影，"悬空"感 */
+.panel-source {
+  opacity: 0.5;
+  transform: translateY(2px) scale(0.992);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.04),
+    0 18px 40px -8px rgba(59, 130, 246, 0.22),
+    0 0 0 2px rgba(59, 130, 246, 0.55),
+    0 0 0 4px rgba(59, 130, 246, 0.12);
+  transition: box-shadow 160ms ease, transform 160ms ease;
+}
+
+/* Target 面板：悬停目标 —— 极微弱放大 + 双层蓝色光晕，内顶出现指示条 */
+.panel-target {
+  transform: scale(1.004);
+  box-shadow:
+    0 0 0 2px rgba(59, 130, 246, 0.55),
+    0 2px 8px rgba(59, 130, 246, 0.08),
+    0 18px 36px -8px rgba(59, 130, 246, 0.22);
+  transition: box-shadow 160ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 指示条：用 ::before 伪元素实现，绝对定位贴面板顶部 */
+.panel-target::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 3px;
+  border-radius: 0 0 999px 999px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(59, 130, 246, 0.5) 25%,
+    rgba(59, 130, 246, 0.9) 50%,
+    rgba(59, 130, 246, 0.5) 75%,
+    transparent 100%
+  );
+  transform-origin: center top;
+  animation: drop-indicator 1.2s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* 松手落定动画 */
+.panel-drop-bounce {
+  animation: drop-bounce 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Header 预备态：鼠标悬停在可抓区域时的微弱提示 */
+.header-drag-ready {
+  background-color: rgba(59, 130, 246, 0.02);
+  border-radius: 10px;
+  margin-left: -6px;
+  margin-right: -6px;
+  padding-left: 6px;
+  padding-right: 6px;
+  transition: background-color 160ms ease;
+}
+
 .tab-enter {
   animation: tab-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }

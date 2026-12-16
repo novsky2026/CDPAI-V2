@@ -72,17 +72,17 @@ function computeDefaultGrows(panelOrder) {
   const len = panelOrder.length;
   const sectionIdx = panelOrder.indexOf('section');
   const secondIdx = panelOrder.indexOf('second');
-  const firstIdx = panelOrder.indexOf('first');
-  let sectionGrow, secondRightGrow;
+  let sectionGrow = 0, secondRightGrow = 0;
   if (len === 3) {
     sectionGrow = sectionIdx === 1 ? GROW.middle : GROW.side;
     secondRightGrow = secondIdx === 1 ? GROW.middle : GROW.side;
   } else if (len === 2) {
+    // section 永远占主栏 6，侧栏面板（first 或 second）占 4
     sectionGrow = GROW.twoMain;
-    secondRightGrow = 0;
+    if (secondIdx !== -1) secondRightGrow = GROW.twoSide;
+    // 没有 second 时 secondRightGrow=0，first 用 total-sectionGrow-0=4（与渲染口径一致）
   } else {
     sectionGrow = GROW.twoMain;
-    secondRightGrow = 0;
   }
   return { sectionGrow, secondRightGrow };
 }
@@ -1819,6 +1819,7 @@ function RightPanel({
   panelId,
   panelMode = false,
   dragClass = '',
+  headerClass = '',
   headerDraggable = false,
   onHeaderDragStart,
   onHeaderDragEnd,
@@ -1928,7 +1929,7 @@ function RightPanel({
           <div
             className={[
               'flex min-h-[38px] shrink-0 items-center gap-3',
-              headerDraggable ? 'cursor-move select-none' : '',
+              headerClass,
             ].join(' ')}
             draggable={headerDraggable}
             onDragStart={onHeaderDragStart ? (e) => onHeaderDragStart(e) : undefined}
@@ -2091,7 +2092,7 @@ function RightPanel({
         <div
           className={[
             'flex h-10 shrink-0 items-center justify-between gap-2',
-            headerDraggable ? 'cursor-move select-none' : '',
+            headerClass,
           ].join(' ')}
           draggable={headerDraggable}
           onDragStart={onHeaderDragStart ? (e) => onHeaderDragStart(e) : undefined}
@@ -2379,9 +2380,11 @@ export default function PMO() {
   const [draggingPanel, setDraggingPanel] = useState(null); // 当前被拖的面板 id
   const [dragOverPanel, setDragOverPanel] = useState(null);  // 当前悬停的目标面板 id
   const [hoveredHeaderPanel, setHoveredHeaderPanel] = useState(null); // 鼠标进入顶部栏的面板 id
+  const [dropBouncePanel, setDropBouncePanel] = useState(null); // 刚接收到 drop 的面板，触发 280ms 落定动画
   const handlePanelDragStart = (panelId, e) => {
     draggedPanelRef.current = panelId;
     setDraggingPanel(panelId);
+    setHoveredHeaderPanel(null); // 进入拖拽态立即清掉 header 预备态，避免叠层渲染
     e.dataTransfer.effectAllowed = 'move';
     try { e.dataTransfer.setData('text/plain', panelId); } catch {}
     // 换 1x1 透明 canvas 作为 ghost — 浏览器不再绘制源 DOM 副本，
@@ -2390,24 +2393,31 @@ export default function PMO() {
   };
   const handlePanelDragEnter = (panelId, e) => {
     e.preventDefault();
-    if (draggedPanelRef.current && draggedPanelRef.current !== panelId) {
-      setDragOverPanel(panelId);
-    }
+    if (!draggedPanelRef.current || draggedPanelRef.current === panelId) return;
+    setDragOverPanel((prev) => (prev === panelId ? prev : panelId));
   };
   const handlePanelDragOver = (e) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
   };
   const handlePanelDragLeave = (panelId, e) => {
-    // 只在离开当前记录的目标时清掉，避免子元素触发 leave 抖动
-    if (dragOverPanel === panelId) setDragOverPanel(null);
+    // dragleave 会把子元素的离开事件冒泡上来 —— 用 relatedTarget 判断鼠标是否真的离开面板。
+    // 如果 relatedTarget 仍在当前 panel 元素内，说明只是在面板内部换了个子元素，不清空 over。
+    const related = e.relatedTarget;
+    if (related && typeof related.closest === 'function') {
+      const stillInPanel = related.closest('section[aria-label="专家对话"], aside[aria-label="工作流程与产物"]');
+      if (stillInPanel && stillInPanel === e.currentTarget) return;
+    }
+    setDragOverPanel((prev) => (prev === panelId ? null : prev));
   };
   const handlePanelDrop = (targetId, e) => {
     e.preventDefault();
     const sourceId = draggedPanelRef.current;
     draggedPanelRef.current = null;
+    // 一次性清空所有拖拽态 —— 避免分批渲染产生中间闪烁帧
     setDraggingPanel(null);
     setDragOverPanel(null);
+    setHoveredHeaderPanel(null);
     if (!sourceId || sourceId === targetId) return;
     setPanelOrder((prev) => {
       const next = [...prev];
@@ -2418,16 +2428,24 @@ export default function PMO() {
       next.splice(tgtIdx, 0, sourceId);
       return next;
     });
+    // 目标面板落定反馈 —— 短暂弹一下
+    setDropBouncePanel(targetId);
+    window.setTimeout(() => setDropBouncePanel((prev) => (prev === targetId ? null : prev)), 360);
   };
   const handlePanelDragEnd = () => {
     draggedPanelRef.current = null;
+    // 同样批量清空，避免 esc / 拖到浏览器外等取消场景闪烁
     setDraggingPanel(null);
     setDragOverPanel(null);
+    setHoveredHeaderPanel(null);
   };
 
   // 顶栏里只有「非交互区域」才唤起面板边框；悬停在按钮/输入等交互元素上时不唤起
   const HEADER_INTERACTIVE_SELECTOR = 'button, a, input, textarea, select, [role="button"], [role="menuitem"], [contenteditable="true"]';
   const handleHeaderHoverMove = (panelId, event) => {
+    // 拖拽过程中彻底关闭 header 预备态更新 —— 拖起后鼠标在 header 区域移动，
+    // mousemove 还会持续触发 setState → 整面板 className 抖动
+    if (draggedPanelRef.current) return;
     const hitInteractive = event.target?.closest?.(HEADER_INTERACTIVE_SELECTOR);
     const next = hitInteractive ? null : panelId;
     setHoveredHeaderPanel((prev) => (prev === next ? prev : next));
@@ -2866,23 +2884,50 @@ export default function PMO() {
   const panelElements = [];
   // 只有一个面板时没有可互换的对象，关闭所有拖拽换位相关的交互与视觉
   const swapEnabled = !isPanelOnly && panelOrder.length > 1;
+
+  // 面板拖拽视觉状态的统一判定：
+  // - panel-source  → 被拖的源面板（下沉、缩小、大阴影、蓝色光圈）
+  // - panel-target  → 悬停目标（微放大、蓝色高亮、内部指示条）
+  // - panel-dim     → 非源非目标的其他面板主动降低存在感
+  // - panel-drop-bounce → 刚接收到 drop 的面板的落定弹跳反馈
+  // 未开启拖拽时，只响应 header 预备态（轻微背景提示"可以抓"）
+  const getPanelDragClasses = (panelId, extra = []) => {
+    const dragging = draggingPanel !== null;
+    const isDragging = draggingPanel === panelId;
+    const isOver = dragOverPanel === panelId;
+    const isOtherDragging = dragging && !isDragging && !isOver;
+    const isDropBounce = dropBouncePanel === panelId;
+    const isHeaderHover = swapEnabled && hoveredHeaderPanel === panelId;
+    return [
+      // transition 控制：拖拽中/结束帧禁用，避免 box-shadow/scale 与拖动手势打架
+      dragging || isOver ? 'transition-none' : 'transition-[box-shadow,transform] duration-160',
+      isDragging ? 'panel-source' : '',
+      isOver ? 'panel-target' : '',
+      !isDragging && !isOver && isOtherDragging ? 'panel-dim' : '',
+      isDropBounce ? 'panel-drop-bounce' : '',
+      ...extra,
+    ].filter(Boolean).join(' ');
+  };
+
+  // Header（拖拽抓手）的预备态：鼠标 hover 在 header 时，给个微弱底色+光标
+  const getHeaderDragClasses = (panelId, extra = []) => {
+    const isHeaderHover = swapEnabled && hoveredHeaderPanel === panelId;
+    return [
+      swapEnabled ? 'cursor-move select-none' : '',
+      isHeaderHover ? 'header-drag-ready' : '',
+      ...extra,
+    ].filter(Boolean).join(' ');
+  };
   for (let i = 0; i < panelOrder.length; i++) {
     const id = panelOrder[i];
     if (id === 'section') {
       if (isPanelOnly) continue;
-      const isDragging = draggingPanel === 'section';
-      const isOver = dragOverPanel === 'section';
-      const isHeaderHover = swapEnabled && hoveredHeaderPanel === 'section';
       panelElements.push(
         <section
           key="section"
-          className={[
+          className={getPanelDragClasses('section', [
             'panel relative flex min-w-0 flex-col gap-4 rounded-2xl p-3 sm:p-4',
-            isDragging || isOver ? 'transition-none' : 'transition-[opacity,box-shadow,border-color] duration-150',
-            isDragging ? 'opacity-50 ring-2 ring-primary/60' : '',
-            isOver ? 'ring-2 ring-primary border-primary/50' : '',
-            !isDragging && !isOver && isHeaderHover ? 'ring-1 ring-primary/40' : '',
-          ].join(' ')}
+          ])}
           style={{ flex: sectionGrow ? `${sectionGrow} 1 0%` : '1 1 auto', minWidth: 0, order: i }}
           aria-label="专家对话"
           onDragEnter={swapEnabled ? (e) => handlePanelDragEnter('section', e) : undefined}
@@ -2891,10 +2936,9 @@ export default function PMO() {
           onDrop={swapEnabled ? (e) => handlePanelDrop('section', e) : undefined}
         >
           <header
-            className={[
+            className={getHeaderDragClasses('section', [
               'relative z-30 flex min-h-10 shrink-0 items-center gap-2 sm:gap-3',
-              swapEnabled ? 'cursor-move select-none' : '',
-            ].join(' ')}
+            ])}
             draggable={swapEnabled}
             onDragStart={swapEnabled ? (e) => handlePanelDragStart('section', e) : undefined}
             onDragEnd={swapEnabled ? handlePanelDragEnd : undefined}
@@ -3001,9 +3045,6 @@ export default function PMO() {
       );
     } else if (id === 'first') {
       if (!rightOpen) continue;
-      const isDragging = draggingPanel === 'first';
-      const isOver = dragOverPanel === 'first';
-      const isHeaderHover = swapEnabled && hoveredHeaderPanel === 'first';
       panelElements.push(
         <RightPanel
           key="first"
@@ -3025,12 +3066,8 @@ export default function PMO() {
           splitEnabled={!secondRightOpen}
           onSplitClick={openEmptySecondRight}
           panelMode={isPanelOnly}
-          dragClass={swapEnabled ? [
-            isDragging || isOver ? 'transition-none' : 'transition-[opacity,box-shadow,border-color] duration-150',
-            isDragging ? 'opacity-50 ring-2 ring-primary/60' : '',
-            isOver ? 'ring-2 ring-primary border-primary/50' : '',
-            !isDragging && !isOver && isHeaderHover ? 'ring-1 ring-primary/40' : '',
-          ].join(' ') : ''}
+          dragClass={getPanelDragClasses('first')}
+          headerClass={getHeaderDragClasses('first')}
           headerDraggable={swapEnabled}
           onHeaderDragStart={swapEnabled ? (e) => handlePanelDragStart('first', e) : undefined}
           onHeaderDragEnd={swapEnabled ? handlePanelDragEnd : undefined}
@@ -3047,9 +3084,6 @@ export default function PMO() {
       );
     } else if (id === 'second') {
       if (!secondRightOpen) continue;
-      const isDragging = draggingPanel === 'second';
-      const isOver = dragOverPanel === 'second';
-      const isHeaderHover = swapEnabled && hoveredHeaderPanel === 'second';
       panelElements.push(
         <RightPanel
           key="second"
@@ -3071,12 +3105,8 @@ export default function PMO() {
           splitEnabled={!rightOpen}
           onSplitClick={openEmptyFirstRight}
           panelMode={isPanelOnly}
-          dragClass={swapEnabled ? [
-            isDragging || isOver ? 'transition-none' : 'transition-[opacity,box-shadow,border-color] duration-150',
-            isDragging ? 'opacity-50 ring-2 ring-primary/60' : '',
-            isOver ? 'ring-2 ring-primary border-primary/50' : '',
-            !isDragging && !isOver && isHeaderHover ? 'ring-1 ring-primary/40' : '',
-          ].join(' ') : ''}
+          dragClass={getPanelDragClasses('second')}
+          headerClass={getHeaderDragClasses('second')}
           headerDraggable={swapEnabled}
           onHeaderDragStart={swapEnabled ? (e) => handlePanelDragStart('second', e) : undefined}
           onHeaderDragEnd={swapEnabled ? handlePanelDragEnd : undefined}
