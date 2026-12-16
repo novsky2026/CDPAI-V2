@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowUpRight,
@@ -1782,23 +1782,7 @@ function ArtifactList({ onDownload, showToast }) {
   );
 }
 
-// iframe 方案：打开同一页面 + URL ?panel=first/second&tab=xxx，让 React 渲染完整交互
-function openPanelInNewWindow(panelId, activeTab) {
-  const params = new URLSearchParams({ panel: panelId });
-  // 新窗口必须打开当前面板聚焦的那个页面（tab）
-  if (activeTab && allRightTabsMap[activeTab]) params.set('tab', activeTab);
-  const url = `${window.location.pathname}?${params.toString()}`;
-  const w = window.open(url, '_blank', `width=${window.screen.availWidth},height=${window.screen.availHeight}`);
-  if (!w) return;
-  // 主窗口监听 iframe 关闭请求：关掉我们打开的 window
-  const handler = (e) => {
-    if (e.data === 'CLOSE_PANEL_WINDOW') {
-      try { w.close(); } catch {}
-      window.removeEventListener('message', handler);
-    }
-  };
-  window.addEventListener('message', handler);
-}
+// iframe 方案移到 PMO 内部（需访问 setRightOpen / setSecondRightOpen 及 refs）
 
 function RightPanel({
   open = true,
@@ -1828,6 +1812,7 @@ function RightPanel({
   showCollapseNav = false,
   leftNavOpen = true,
   onCollapseNav,
+  onOpenInNewWindow,
   ...restProps
 }) {
   const [panelExpanded, setPanelExpanded] = useState(false);
@@ -2076,7 +2061,7 @@ function RightPanel({
                 <IconButton
                   label="新窗口打开"
                   icon={<img src="/asset/icons/svg_openwindow.svg" className="h-[15px] w-[15px]" alt="" draggable="false" />}
-                  onClick={() => openPanelInNewWindow(panelId, rightTab)}
+                  onClick={() => onOpenInNewWindow?.(panelId, rightTab)}
                 />
               )}
               {panelMode
@@ -2164,7 +2149,7 @@ function RightPanel({
               <IconButton
                 label="新窗口打开"
                 icon={<img src="/asset/icons/svg_openwindow.svg" className="h-[15px] w-[15px]" alt="" draggable="false" />}
-                onClick={() => openPanelInNewWindow(panelId, rightTab)}
+                onClick={() => onOpenInNewWindow?.(panelId, rightTab)}
               />
             )}
             {panelMode
@@ -2376,6 +2361,198 @@ export default function PMO() {
     return canvas;
   };
 
+  // === 新窗口面板：主窗口侧 refs ===
+  // 当前哪个面板在"新窗口模式"打开，等待新窗口关闭后恢复
+  const pendingPanelIdRef = useRef(null);
+  // 保存 window.open 返回的 Window 引用，用于轮询 closed
+  const openedWindowRef = useRef(null);
+  // 新窗口关闭后的清理函数引用（移除 message listener / 清定时器）
+  const panelWindowCleanupRef = useRef(null);
+
+  // 关闭新窗口后：清监听 → 重新打开面板 → 入场动画由 RightPanel 的 animate-slide-in 自动触发
+  const restorePanelAfterNewWindow = useCallback((panelId) => {
+    pendingPanelIdRef.current = null;
+    openedWindowRef.current = null;
+    if (panelId === 'first') setRightOpen(true);
+    else if (panelId === 'second') setSecondRightOpen(true);
+  }, []);
+
+  // 新窗口面板：主窗口侧完整流程
+  // 离场动画（fly-out）→ 关面板 → 开新窗口 → 监听新窗口关闭（postMessage + 轮询双保险）
+  const openPanelInNewWindow = useCallback((panelId, activeTab) => {
+    // 防重入：同一面板已在新窗口中打开时不重复触发
+    if (pendingPanelIdRef.current === panelId) return;
+
+    // ① 给面板元素加离场动画 class
+    const panelEl = document.querySelector(`[data-panel="${panelId}"]`);
+    panelEl?.classList.add('animate-fly-out');
+
+    const cleanupAfter = () => {
+      panelEl?.classList.remove('animate-fly-out');
+    };
+
+    // ② 等离场动画播完（320ms）再真正关面板 + 开新窗口
+    window.setTimeout(() => {
+      // 先关面板（同时清掉离场动画 class，以免重开时残留）
+      cleanupAfter();
+      if (panelId === 'first') setRightOpen(false);
+      else if (panelId === 'second') setSecondRightOpen(false);
+
+      // ③ 开新窗口（URL 带 panel + tab）
+      const params = new URLSearchParams({ panel: panelId });
+      if (activeTab && allRightTabsMap[activeTab]) params.set('tab', activeTab);
+      const url = `${window.location.pathname}?${params.toString()}`;
+      const w = window.open(url, '_blank', `width=${window.screen.availWidth},height=${window.screen.availHeight}`);
+
+      if (!w) {
+        // 浏览器拦截 / 打开失败 → 面板重开
+        if (panelId === 'first') setRightOpen(true);
+        else if (panelId === 'second') setSecondRightOpen(true);
+        return;
+      }
+
+      // ④ 保存引用，开始监听新窗口关闭
+      pendingPanelIdRef.current = panelId;
+      openedWindowRef.current = w;
+
+      let restored = false; // 幂等守卫：postMessage 和轮询可能同时触发，只恢复一次
+      const markRestored = () => {
+        if (restored) return false;
+        restored = true;
+        return true;
+      };
+
+      const restore = () => {
+        if (!markRestored()) return;
+        restorePanelAfterNewWindow(panelId);
+      };
+
+      // 4a. postMessage 监听（新窗口在 beforeunload 时主动发 PANEL_WINDOW_CLOSED）
+      const onMessage = (e) => {
+        if (e.data === 'PANEL_WINDOW_CLOSED' && pendingPanelIdRef.current === panelId) {
+          window.removeEventListener('message', onMessage);
+          clearInterval(pollTimer);
+          restore();
+        }
+      };
+      window.addEventListener('message', onMessage);
+
+      // 4b. 轮询兜底（有些浏览器 beforeunload 不触发，或 opener 引用失效）
+      const pollTimer = setInterval(() => {
+        try {
+          if (w.closed) {
+            clearInterval(pollTimer);
+            window.removeEventListener('message', onMessage);
+            restore();
+          }
+        } catch {
+          // 跨窗口访问被拦截时也认为已关闭
+          clearInterval(pollTimer);
+          window.removeEventListener('message', onMessage);
+          restore();
+        }
+      }, 300);
+
+      // 组件卸载时清理（用户关主标签等极端场景）
+      panelWindowCleanupRef.current = () => {
+        clearInterval(pollTimer);
+        window.removeEventListener('message', onMessage);
+        cleanupAfter();
+      };
+    }, 340); // 320ms 动画 + 20ms 余量
+  }, [restorePanelAfterNewWindow]);
+
+  // 组件卸载时清理新窗口相关监听 / 定时器
+  useEffect(() => {
+    return () => {
+      panelWindowCleanupRef.current?.();
+    };
+  }, []);
+
+  // === section 顶栏按钮组溢出检测：空间不足时收进三点菜单 ===
+  // 核心思路：右侧容器 clientWidth 永远等于自身内容宽度（被内部按钮撑着），
+  // 所以不能用它来判断 header 总宽度是否变化。
+  // 改用：header.clientWidth - 左侧内容总宽度 - 按钮/gap = 右侧理论可用宽度
+  // 再和隐藏模板的三个按钮自然宽度比较。
+  const sectionBtnBarRef = useRef(null);
+  const [sectionBtnOverflow, setSectionBtnOverflow] = useState(false);
+  const [sectionMenuOpen, setSectionMenuOpen] = useState(false);
+  const sectionMenuAnchorRef = useRef(null);
+  useEffect(() => {
+    const check = () => {
+      const tmpl = sectionBtnBarRef.current?.firstElementChild;
+      const header = sectionBtnBarRef.current?.closest('header') || document.querySelector('header');
+      if (!tmpl || !header) return;
+
+      // 三个按钮自然总宽度（隐藏模板永远渲染，稳定不跳变）
+      const naturalW = tmpl.scrollWidth;
+
+      // 左侧内容：h1 + 项目下拉 + 收起导航按钮（如果有）+ gaps
+      const h1 = header.querySelector('h1');
+      const projectBtn = header.querySelector('button[aria-expanded]');
+      const collapseBtn = header.querySelector('button[aria-label*="收起"], button[aria-label*="展开"]');
+
+      const h1W = h1?.getBoundingClientRect().width || 0;
+      const projW = projectBtn?.getBoundingClientRect().width || 0;
+      const collW = collapseBtn?.getBoundingClientRect().width || 0;
+
+      // header gap：gap-2 sm:gap-3 → 小屏 8px，中屏 12px
+      const GAP = window.innerWidth >= 640 ? 12 : 8;
+
+      // 左侧组内 gap：gap-2 sm:gap-4 → 小屏 8px，中屏 16px
+      const INNER_GAP = window.innerWidth >= 640 ? 16 : 8;
+
+      // 左侧组总宽度 = h1 + innerGap + projectBtn（收起导航独立在外）
+      const leftGroupW = h1W + INNER_GAP + projW;
+
+      // header 总可用宽度 - 左侧全部 - gaps - 收起导航 = 右侧可用宽度
+      const headerW = header.clientWidth;
+      const availableW = headerW - collW - GAP - leftGroupW - GAP - GAP;
+
+      setSectionBtnOverflow(naturalW > availableW + 2);
+    };
+
+    // 观察隐藏模板（sm 断点变化 → scrollWidth 跳变）
+    const roTmpl = new ResizeObserver(check);
+    if (sectionBtnBarRef.current) roTmpl.observe(sectionBtnBarRef.current);
+
+    // 观察整个 header（窗口 resize / 分栏 flex 变化）
+    const headerEl = sectionBtnBarRef.current?.closest('header') || document.querySelector('header');
+    if (headerEl) {
+      const roHeader = new ResizeObserver(check);
+      roHeader.observe(headerEl);
+      // 同时观察 header 的父子（section flex grow 变化会影响 header 宽度）
+      const section = headerEl.closest('section, aside');
+      if (section) roHeader.observe(section);
+    }
+
+    // sm 断点切换 → 对话按钮 hidden sm:flex 生效
+    const mq = window.matchMedia('(min-width: 640px)');
+    const onSmChange = () => setTimeout(check, 0);
+    mq.addEventListener('change', onSmChange);
+
+    // 面板开合 → 右侧空间变化
+    const checkTimer = setInterval(check, 500); // 兜底
+
+    check();
+    return () => {
+      roTmpl.disconnect();
+      mq.removeEventListener('change', onSmChange);
+      clearInterval(checkTimer);
+    };
+  }, []);
+  // 点击三点菜单外部关闭
+  useEffect(() => {
+    if (!sectionMenuOpen) return;
+    const onClickOutside = (e) => {
+      if (sectionMenuAnchorRef.current && !sectionMenuAnchorRef.current.contains(e.target)) {
+        setSectionMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onClickOutside);
+    return () => document.removeEventListener('mousedown', onClickOutside);
+  }, [sectionMenuOpen]);
+
   // 面板拖拽互换位置
   const [draggingPanel, setDraggingPanel] = useState(null); // 当前被拖的面板 id
   const [dragOverPanel, setDragOverPanel] = useState(null);  // 当前悬停的目标面板 id
@@ -2451,7 +2628,7 @@ export default function PMO() {
     setHoveredHeaderPanel((prev) => (prev === next ? prev : next));
   };
 
-  // iframe 单面板模式：自动打开对应面板 + 隐藏导航 + 处理关闭 postMessage
+  // iframe 单面板模式：自动打开对应面板 + 隐藏导航 + 处理关闭 postMessage + 关闭前通知 opener
   useEffect(() => {
     if (!isPanelOnly) return;
     setLeftOpen(false);
@@ -2477,11 +2654,30 @@ export default function PMO() {
       }
     }
     // postMessage 监听：父窗口请求关闭
-    const handler = (e) => {
+    const parentCloseHandler = (e) => {
       if (e.data === 'CLOSE_PANEL_WINDOW') window.close();
     };
-    window.addEventListener('message', handler);
-    return () => window.removeEventListener('message', handler);
+    window.addEventListener('message', parentCloseHandler);
+
+    // 新窗口关闭前（用户点 X / Ctrl+W / beforeunload）主动通知 opener：
+    // 主窗口收到后会把面板丝滑恢复。同时监听 pagehide 作为 Safari / 移动端等补充。
+    const notifyParentClose = () => {
+      try {
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage('PANEL_WINDOW_CLOSED', '*');
+        }
+      } catch {
+        // 跨窗口安全限制下忽略
+      }
+    };
+    window.addEventListener('beforeunload', notifyParentClose);
+    window.addEventListener('pagehide', notifyParentClose);
+
+    return () => {
+      window.removeEventListener('message', parentCloseHandler);
+      window.removeEventListener('beforeunload', notifyParentClose);
+      window.removeEventListener('pagehide', notifyParentClose);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // 左/右栏开合动画期间临时裁剪溢出，避免内容先于宽度变化溢出
@@ -2952,7 +3148,7 @@ export default function PMO() {
                 onClick={toggleLeft}
               />
             )}
-            <div className="flex min-w-0 items-center gap-2 sm:gap-4">
+            <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
               <h1 className="shrink-0 text-base font-bold leading-6 text-[#333]">{workspace}</h1>
               <div className="relative hidden min-[420px]:block">
                 <button
@@ -2988,15 +3184,57 @@ export default function PMO() {
                 )}
               </div>
             </div>
-            <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
-              <div className="flex items-center gap-0.5 rounded-[80px] px-1 backdrop-blur-[10px] sm:gap-2 sm:px-2">
-                <IconButton label="流程" icon="svg_da03343c.svg" onClick={() => toggleRight('workflow')} />
-                <IconButton label="对话" icon="svg_2fbce20c.svg" onClick={() => toggleRight('chat')} className="hidden sm:flex" />
-                <IconButton label="产物" icon="svg_3f13e32d.svg" onClick={() => toggleRight('artifact')} />
-              </div>
-              {!rightOpen && !secondRightOpen && (
-                <IconButton label="展开右栏" icon="svg_4be71c22.svg" onClick={() => toggleRight()} />
+            {/* 真实显示：纯条件渲染 —— overflow=true 只显示三点菜单，overflow=false 只显示三个按钮。
+                两者互斥，不重叠不挤压。*/}
+            <div className="ml-auto flex min-w-0 items-center gap-0.5 sm:gap-2">
+              {sectionBtnOverflow ? (
+                // 空间不足 → 三点菜单
+                <div ref={sectionMenuAnchorRef} className="relative">
+                  <IconButton
+                    label="更多"
+                    icon={<MoreHorizontal className="h-[18px] w-[18px]" />}
+                    onClick={() => setSectionMenuOpen((v) => !v)}
+                    onMouseEnter={() => setSectionMenuOpen(true)}
+                    className={sectionMenuOpen ? 'bg-primary/10 text-primary' : ''}
+                  />
+                  {sectionMenuOpen && (
+                    <div className="absolute right-0 top-full z-[90] mt-1.5 w-[160px] animate-fade-up rounded-xl border border-[#E9EDF7] bg-white p-1 shadow-panel">
+                      <button type="button" onClick={() => { toggleRight('workflow'); setSectionMenuOpen(false); }} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-[#41475E] transition-colors hover:bg-[#F4F6FB]">
+                        <img src="/asset/icons/svg_da03343c.svg" className="h-4 w-4" alt="" />流程
+                      </button>
+                      <button type="button" onClick={() => { toggleRight('chat'); setSectionMenuOpen(false); }} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-[#41475E] transition-colors hover:bg-[#F4F6FB]">
+                        <img src="/asset/icons/svg_2fbce20c.svg" className="h-4 w-4" alt="" />对话
+                      </button>
+                      <button type="button" onClick={() => { toggleRight('artifact'); setSectionMenuOpen(false); }} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-[#41475E] transition-colors hover:bg-[#F4F6FB]">
+                        <img src="/asset/icons/svg_3f13e32d.svg" className="h-4 w-4" alt="" />产物
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                // 空间充足 → 三个按钮
+                <div className="flex items-center gap-0.5 rounded-[80px] px-1 backdrop-blur-[10px] sm:gap-2 sm:px-2">
+                  <IconButton label="流程" icon="svg_da03343c.svg" onClick={() => toggleRight('workflow')} />
+                  <IconButton label="对话" icon="svg_2fbce20c.svg" onClick={() => toggleRight('chat')} className="hidden sm:flex" />
+                  <IconButton label="产物" icon="svg_3f13e32d.svg" onClick={() => toggleRight('artifact')} />
+                </div>
               )}
+            </div>
+            {/* 展开右栏按钮独立在外层容器之外，不参与溢出检测 */}
+            {!rightOpen && !secondRightOpen && (
+              <IconButton label="展开右栏" icon="svg_4be71c22.svg" onClick={() => toggleRight()} />
+            )}
+            {/* ========== 隐藏测量模板 ==========
+                永远渲染三个按钮的"纯尺寸副本"，position:fixed 移出视口。
+                它唯一的用途是提供稳定的 scrollWidth 值，让 ResizeObserver
+                能比较"三个按钮自然宽度"vs"header 可用宽度"。
+                真实显示部分（上面那个 div）用条件渲染，两套完全解耦。*/}
+            <div ref={sectionBtnBarRef} className="pointer-events-none fixed -left-[9999px] top-0">
+              <div className="flex shrink-0 items-center gap-0.5 rounded-[80px] px-1 sm:gap-2 sm:px-2">
+                <IconButton label="流程" icon="svg_da03343c.svg" onClick={() => {}} />
+                <IconButton label="对话" icon="svg_2fbce20c.svg" onClick={() => {}} className="hidden sm:flex" />
+                <IconButton label="产物" icon="svg_3f13e32d.svg" onClick={() => {}} />
+              </div>
             </div>
           </header>
           <div className="mx-auto w-full max-w-[1200px] min-h-0 flex-1 flex-col flex">
@@ -3080,6 +3318,7 @@ export default function PMO() {
           showCollapseNav={!isPanelOnly && i === 0}
           leftNavOpen={leftOpen}
           onCollapseNav={toggleLeft}
+          onOpenInNewWindow={openPanelInNewWindow}
         />
       );
     } else if (id === 'second') {
@@ -3119,6 +3358,7 @@ export default function PMO() {
           showCollapseNav={!isPanelOnly && i === 0}
           leftNavOpen={leftOpen}
           onCollapseNav={toggleLeft}
+          onOpenInNewWindow={openPanelInNewWindow}
         />
       );
     }

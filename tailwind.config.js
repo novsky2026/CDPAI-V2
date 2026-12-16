@@ -26,6 +26,10 @@ export default {
           '0%': { opacity: '0', transform: 'translateX(16px)' },
           '100%': { opacity: '1', transform: 'translateX(0)' },
         },
+        'fly-out': {
+          '0%': { opacity: '1', transform: 'scale(1) translateY(0)', filter: 'blur(0px)' },
+          '100%': { opacity: '0', transform: 'scale(0.94) translateY(12px)', filter: 'blur(2px)' },
+        },
         ripple: {
           '0%': { boxShadow: '0 0 0 0 rgba(0,47,167,0.2)' },
           '100%': { boxShadow: '0 0 0 10px rgba(0,47,167,0)' },
@@ -38,6 +42,7 @@ export default {
       animation: {
         'fade-up': 'fade-up .28s ease-out both',
         'slide-in': 'slide-in .24s ease-out both',
+        'fly-out': 'fly-out .32s cubic-bezier(0.4, 0, 0.2, 1) forwards',
         ripple: 'ripple .55s ease-out',
         blink: 'blink 1.1s infinite ease-in-out',
       },
