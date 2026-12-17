@@ -1,10 +1,10 @@
-# WorkLife AI 平台 V2 · 工作空间
+# CDP AI 平台 V2 · 启元算薪工作空间
 
 算薪专家工作空间的交互演示站：以「启元集团 12 月度算薪」为业务场景，演示从数据采集、规则配置、核算计算、异常核对到审批发放的全流程工作空间界面。
 
 ## 预览与访问
 
-- 在线预览（公开）：[https://37pa4pzib0dbij6ck9j.traesite.cn](https://37pw3rrgvtikw2u5qds.traesite.cn/)
+- 在线预览（公开）：[https://37pw3rrgvtikw2u5qds.traesite.cn](https://37pw3rrgvtikw2u5qds.traesite.cn/)
 - 源码仓库：https://github.com/novsky2026/CDPAI-V2
 
 ## 技术栈
@@ -39,31 +39,18 @@
 - 一级菜单：首页 / 工作空间 / 工单，带滑动指示条与图标悬停微放大
 - 左栏：工作空间切换、专家与会签工单、按工作空间分组的历史对话、空间引导词
 - 中栏：专家对话面板，包含消息流、指令输入、知识库与附件入口
-- 右栏：可开关的工作流程 / 对话 / 产物 / 浏览器面板，支持标签新增、关闭、拖拽调宽与全屏
+- 右栏：可开关的工作流程 / 对话 / 产物 / 浏览器面板，支持标签新增、关闭、拖拽换位
+- 支持新窗口打开右侧面板（PostMessage + w.closed 双保险）、顶栏按钮溢出自适应、对话面板专家专属欢迎语与停止生成
 
-## 本地开发
+## 开发
 
 ```bash
-# 安装依赖
 npm install
-
-# 启动开发服务器（默认 http://localhost:5173）
-npm run dev
-
-# 生产构建，输出到 dist/
-npm run build
-
-# 本地预览构建产物
-npm run preview
+npm run dev      # http://localhost:5173
+npm run build    # 产物输出到 dist/
 ```
-
-## 交互说明
-
-- 左右栏开合使用宽度与透明度过渡，收起时中间对话面板回到 12px 外边距
-- 右栏标签切换使用滑动指示块，标签新建/关闭有进出场动画
-- 滚动条默认隐藏，鼠标悬停容器时才显示，显隐不引起内容抖动
-- 删除历史对话、关闭标签等操作带二次确认或离场动画
 
 ## 部署
 
-站点为纯静态资源，构建后发布 `dist/` 目录即可。当前线上版本通过静态站点托管发布，访问策略为所有人可见。
+静态站点构建产物可直接发布到任意静态托管（Vercel / Netlify / Cloudflare Pages），已部署至 TraeSite：
+- 公开访问：https://37pw3rrgvtikw2u5qds.traesite.cn
