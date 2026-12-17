@@ -87,6 +87,8 @@ function computeDefaultGrows(panelOrder) {
   return { sectionGrow, secondRightGrow };
 }
 
+const initialAssistantText = `你好，我是算薪专家。当前你在「启元算薪项目」空间工作，我已就绪。\n\n能做什么？\n流程贯通：按既定 5 个环节推进本月算薪，进度可见、可回溯，不需要人工在环节之间交接\n结果解释：对每笔结果说明构成（应发、代扣、实发）以及取数来源\n异常定位：找出差异和漏项，并判断问题出在数据层面还是规则层面\n处理标准一致：同一套规则全程执行，避免更换处理人员造成标准不一致\n\n当前状态：启元 12 月月度算薪・第 5 环节「算薪结果」`;
+
 const expertData = [
   {
     id: 'knowledge',
@@ -94,6 +96,7 @@ const expertData = [
     description: '判断是否值得沉淀',
     badge: '会签工单',
     avatar: '149d6d45f64b905ce9d094be23d5d05b.png',
+    welcomeText: '你好，我是知识沉淀专家。我会协助你判断项目经验是否值得沉淀，并整理为可复用、可检索的组织知识。\n\n当前空间：启元算薪项目。',
   },
   {
     id: 'payroll',
@@ -101,8 +104,11 @@ const expertData = [
     description: '项目上线',
     badge: '会签工单',
     avatar: '9cbe2929a9e90af6f9660969d68a8ef4.png',
+    welcomeText: initialAssistantText,
   },
 ];
+
+const getExpertWelcome = (expertId) => expertData.find((e) => e.id === expertId)?.welcomeText ?? initialAssistantText;
 
 const historyData = [
   { id: 1, title: '技术支持 · TK-20260325-0007' },
@@ -252,12 +258,12 @@ const commandData = [
   { command: '/异常定位', description: '检查数据差异、漏项与规则异常' },
 ];
 
-const initialAssistantText = `你好，我是算薪专家。当前你在「启元算薪项目」空间工作，我已就绪。\n\n能做什么？\n流程贯通：按既定 5 个环节推进本月算薪，进度可见、可回溯，不需要人工在环节之间交接\n结果解释：对每笔结果说明构成（应发、代扣、实发）以及取数来源\n异常定位：找出差异和漏项，并判断问题出在数据层面还是规则层面\n处理标准一致：同一套规则全程执行，避免更换处理人员造成标准不一致\n\n当前状态：启元 12 月月度算薪・第 5 环节「算薪结果」`;
-
 const createInitialMessages = () => [
-  { id: 'welcome', role: 'assistant', content: initialAssistantText },
-  { id: 'initial-question', role: 'user', content: 'Tim wang 12月月度工资是多少，个人所得税是多少？' },
+  { id: 'welcome', role: 'assistant', content: initialAssistantText, expertId: 'payroll' },
+  { id: 'initial-question', role: 'user', content: 'Tim wang 12月月度工资是多少，个人所得税是多少？', expertId: 'payroll' },
 ];
+
+const createNewConversation = () => [];
 
 function DesignIcon({ name, className = 'h-6 w-6', alt = '' }) {
   return <img src={`${ASSET_ROOT}/icons/${name}`} className={className} alt={alt} draggable="false" />;
@@ -346,6 +352,7 @@ function SecondarySidebar({
   onWorkspaceChange,
   onExpertChange,
   onHistoryChange,
+  onNewTask,
   showToast,
 }) {
   // Section 3 / 4 可收起展开
@@ -398,7 +405,10 @@ function SecondarySidebar({
             <button
               key={item.id}
               type="button"
-              onClick={() => showToast(`${item.label}（演示）`)}
+              onClick={() => {
+                if (item.id === 'new-task') onNewTask?.();
+                else showToast(`${item.label}（演示）`);
+              }}
               className="flex h-[30px] w-full items-center gap-[9px] rounded-lg px-2 text-left text-[#333333] transition-colors hover:bg-[rgba(255,255,255,0.6)]"
             >
               <Icon className="h-4 w-4 shrink-0 text-[#333333]" />
@@ -568,6 +578,11 @@ function SecondarySidebar({
 }
 
 function ChatMessage({ message }) {
+  // 头像优先级：消息自带 expertId → 对应专家头像；没有 expertId 永远用默认配图（不受当前 composer 专家影响）
+  const avatar = message.expertId
+    ? expertData.find((e) => e.id === message.expertId)?.avatar ?? 'default-avatar.png'
+    : 'default-avatar.png';
+
   if (message.role === 'user') {
     return (
       <div className="animate-fade-up pl-10 text-right text-sm leading-[22px] text-ink sm:pl-20">
@@ -579,22 +594,27 @@ function ChatMessage({ message }) {
   return (
     <article className="flex animate-fade-up items-start gap-3 sm:gap-5">
       <img
-        src={`${ASSET_ROOT}/images/Ellipse-136-129-10062.png`}
+        src={`${ASSET_ROOT}/images/${avatar}`}
         alt="AI Avatar"
         className="h-10 w-10 shrink-0 rounded-full object-cover"
       />
-      <div className="min-w-0 flex-1 rounded-xl bg-[#F8F8F8] p-4 sm:p-[22px]">
+      <div className="min-w-0 flex-1 rounded-xl rounded-tl-[4px] bg-[#F8F8F8] p-4 sm:p-[22px]">
         <p className="whitespace-pre-line break-words text-sm leading-[22px] text-ink">{message.content}</p>
       </div>
     </article>
   );
 }
 
-function TypingMessage() {
+function TypingMessage({ expertAvatar }) {
+  const avatar = expertAvatar ?? 'default-avatar.png';
   return (
     <div className="flex animate-fade-up items-start gap-3 sm:gap-5" aria-label="AI 正在生成回复">
-      <img src={`${ASSET_ROOT}/images/Ellipse-136-129-10062.png`} alt="" className="h-10 w-10 rounded-full" />
-      <div className="flex h-[58px] items-center gap-1.5 rounded-xl bg-[#F8F8F8] px-[22px]">
+      <img
+        src={`${ASSET_ROOT}/images/${avatar}`}
+        alt=""
+        className="h-10 w-10 rounded-full"
+      />
+      <div className="flex h-[58px] items-center gap-1.5 rounded-xl rounded-tl-[4px] bg-[#F8F8F8] px-[22px]">
         {[0, 1, 2].map((dot) => (
           <span key={dot} className="h-1.5 w-1.5 animate-blink rounded-full bg-primary" style={{ animationDelay: `${dot * 140}ms` }} />
         ))}
@@ -612,8 +632,12 @@ function ChatComposer({
   setBlueprintEnabled,
   isTyping,
   onSend,
+  onStop,
   showToast,
   prompts = [],
+  selectedExpert,
+  onSelectedExpertChange,
+  onExpertSelect,
 }) {
   const textareaRef = useRef(null);
   const fileRef = useRef(null);
@@ -626,7 +650,6 @@ function ChatComposer({
   const [expertSubOpen, setExpertSubOpen] = useState(false);
   const [knowledgeMenuOpen, setKnowledgeMenuOpen] = useState(false);
   const [selectedKnowledge, setSelectedKnowledge] = useState([]);
-  const [selectedExpert, setSelectedExpert] = useState(null);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [selectedModel, setSelectedModel] = useState('标准');
   const [skillSubOpen, setSkillSubOpen] = useState(false);
@@ -872,7 +895,7 @@ function ChatComposer({
                             key={expert.id}
                             type="button"
                             onClick={() => {
-                              setSelectedExpert(expert);
+                              onExpertSelect?.(expert);
                               setAttachmentMenuOpen(false);
                               setExpertSubOpen(false);
                               showToast(`已选择专家：${expert.name}`);
@@ -951,7 +974,7 @@ function ChatComposer({
                 <button
                   type="button"
                   aria-label={`移除专家 ${selectedExpert.name}`}
-                  onClick={() => setSelectedExpert(null)}
+                  onClick={() => onSelectedExpertChange?.(null)}
                   className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-primary/60 transition-colors hover:bg-primary/10 hover:text-primary"
                 >
                   <X className="h-2.5 w-2.5" />
@@ -1075,19 +1098,27 @@ function ChatComposer({
             </div>
           </div>
           <button
-            type="submit"
-            aria-label="发送消息"
-            disabled={(!input.trim() && !attachment) || isTyping}
+            type={isTyping ? 'button' : 'submit'}
+            aria-label={isTyping ? '停止生成' : '发送消息'}
+            onClick={isTyping ? onStop : undefined}
+            disabled={!isTyping && (!input.trim() && !attachment)}
             className={`relative flex h-8 w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-[1000px] bg-primary px-5 transition-all hover:bg-[#123FB5] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40 ${
-              (!input.trim() && !attachment) || isTyping ? '' : 'send-ready'
+              !isTyping && (input.trim() || attachment) ? 'send-ready' : ''
             }`}
           >
-            <img
-              src="/asset/icons/svg_loaction2.svg"
-              alt=""
-              draggable="false"
-              className={`h-[14px] w-[14px] ${(!input.trim() && !attachment) || isTyping ? '' : 'send-icon-fly'}`}
-            />
+            {isTyping ? (
+              // 停止图标（白色方块，14×14，与纸飞机图标同尺寸）
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14" fill="white" aria-hidden="true">
+                <rect x="0" y="0" width="14" height="14" rx="2.5" />
+              </svg>
+            ) : (
+              <img
+                src="/asset/icons/svg_loaction2.svg"
+                alt=""
+                draggable="false"
+                className={`h-[14px] w-[14px] ${(!input.trim() && !attachment) || isTyping ? '' : 'send-icon-fly'}`}
+              />
+            )}
             {((input.trim() || attachment) && !isTyping) && <span aria-hidden="true" className="send-star" />}
           </button>
         </div>
@@ -2286,6 +2317,8 @@ export default function PMO() {
 
   const [activeNav, setActiveNav] = useState('workspace');
   const [activeExpert, setActiveExpert] = useState('payroll');
+  // selectedExpert 用于 composer 里显示带 avatar 的 chip，与 activeExpert 同步但类型不同（object vs id string）
+  const [selectedExpert, setSelectedExpert] = useState(expertData.find((e) => e.id === 'payroll'));
   const [activeHistory, setActiveHistory] = useState(null);
   const [workspace, setWorkspace] = useState('启元集团');
   const [project, setProject] = useState('12月度算薪');
@@ -2300,6 +2333,7 @@ export default function PMO() {
   const [selectedStep, setSelectedStep] = useState(2);
   const [openMenu, setOpenMenu] = useState(null);
   const [messages, setMessages] = useState(createInitialMessages);
+  const [conversations, setConversations] = useState([]); // 历史对话快照
   const [input, setInput] = useState('');
   const [attachment, setAttachment] = useState(null);
   const [blueprintEnabled, setBlueprintEnabled] = useState(true);
@@ -2948,27 +2982,54 @@ export default function PMO() {
 
   const handleExpertChange = (expert) => {
     setActiveExpert(expert.id);
+    setSelectedExpert(expert);
     setActiveHistory(null);
-    if (expert.id === 'payroll') {
-      setMessages(createInitialMessages());
-    } else {
-      setMessages([{ id: 'knowledge-welcome', role: 'assistant', content: '你好，我是知识沉淀专家。我会协助你判断项目经验是否值得沉淀，并整理为可复用、可检索的组织知识。\n\n当前空间：启元算薪项目。' }]);
-    }
+    // 追加该专家的欢迎语，保留之前所有对话
+    setMessages((prev) => [
+      ...prev,
+      { id: `welcome-${expert.id}-${Date.now()}`, role: 'assistant', content: getExpertWelcome(expert.id), expertId: expert.id },
+    ]);
     if (window.innerWidth < 768) setLeftOpen(false);
   };
 
   const handleHistoryChange = (item) => {
     setActiveHistory(item.id);
     setMessages([
-      { id: `history-${item.id}`, role: 'user', content: item.title },
-      { id: `history-answer-${item.id}`, role: 'assistant', content: getMockResponse(item.title, activeExpert) },
+      { id: `history-${item.id}`, role: 'user', content: item.title, expertId: activeExpert },
+      { id: `history-answer-${item.id}`, role: 'assistant', content: getMockResponse(item.title, activeExpert), expertId: activeExpert },
     ]);
     if (window.innerWidth < 768) setLeftOpen(false);
   };
 
+  const handleNewTask = () => {
+    // 把当前对话存到历史快照（如果有真实用户消息）
+    const hasRealMessages = messages.some((m) => m.id.startsWith('user-') || m.id.startsWith('history-'));
+    if (hasRealMessages) {
+      const snapshotId = `conv-${Date.now()}`;
+      const firstUser = messages.find((m) => m.role === 'user');
+      setConversations((prev) => [
+        {
+          id: snapshotId,
+          title: firstUser ? firstUser.content.slice(0, 20) : '历史任务',
+          messages: [...messages],
+          createdAt: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
+        },
+        ...prev,
+      ]);
+    }
+    // 新任务：完全空白，composer 配置也重置（包括专家 chip）
+    setMessages(createNewConversation());
+    setInput('');
+    setAttachment(null);
+    setIsTyping(false);
+    setSelectedExpert(null);
+    showToast('已创建新任务');
+  };
+
   const handleSend = (question) => {
     const content = question || `请分析附件：${attachment}`;
-    const userMessage = { id: `user-${Date.now()}`, role: 'user', content };
+    const expertId = selectedExpert?.id ?? null;
+    const userMessage = { id: `user-${Date.now()}`, role: 'user', content, expertId };
     setMessages((current) => [...current, userMessage]);
     setInput('');
     setAttachment(null);
@@ -2978,9 +3039,19 @@ export default function PMO() {
         id: `assistant-${Date.now()}`,
         role: 'assistant',
         content: getMockResponse(content, activeExpert),
+        expertId,
       }]);
       setIsTyping(false);
     }, 1000);
+  };
+
+  const handleStop = () => {
+    if (replyTimerRef.current) {
+      clearTimeout(replyTimerRef.current);
+      replyTimerRef.current = null;
+    }
+    setIsTyping(false);
+    showToast('已停止生成');
   };
 
   const renderDivider = (leftId, rightId) => {
@@ -3255,7 +3326,7 @@ export default function PMO() {
                 </div>
                 <div className="space-y-8">
                   {messages.map((message) => <ChatMessage key={message.id} message={message} />)}
-                  {isTyping && <TypingMessage />}
+                  {isTyping && <TypingMessage expertAvatar={selectedExpert?.avatar} />}
                   <div ref={messageEndRef} />
                 </div>
               </div>
@@ -3275,8 +3346,12 @@ export default function PMO() {
               setBlueprintEnabled={setBlueprintEnabled}
               isTyping={isTyping}
               onSend={handleSend}
+              onStop={handleStop}
               showToast={showToast}
               prompts={promptByWorkspace[workspace] ?? promptData}
+              selectedExpert={selectedExpert}
+              onSelectedExpertChange={setSelectedExpert}
+              onExpertSelect={handleExpertChange}
             />
           </div>
         </section>
@@ -3420,6 +3495,7 @@ export default function PMO() {
             }}
             onExpertChange={handleExpertChange}
             onHistoryChange={handleHistoryChange}
+            onNewTask={handleNewTask}
             showToast={showToast}
           />
       </div>
