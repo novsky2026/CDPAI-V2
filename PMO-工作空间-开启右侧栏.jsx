@@ -1,8 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   ArrowUpRight,
   Bot,
+  Brain,
+  Boxes,
+  Calendar,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -10,13 +16,19 @@ import {
   ChevronRight,
   Clock,
   Compass,
+  Database,
   Download,
   FileSpreadsheet,
   FileText,
   Globe,
   GitBranch,
   Lightbulb,
+  Loader2,
+  Info,
+  Inbox,
+  LayoutGrid,
   Link2,
+  List,
   Maximize2,
   Minimize2,
   MoreHorizontal,
@@ -28,11 +40,13 @@ import {
   Search,
   Send,
   MessageSquare,
+  ShieldCheck,
   Sparkles,
   Square,
   Trash2,
   Upload,
   User,
+  UserPlus,
   X,
 } from 'lucide-react';
 
@@ -41,6 +55,7 @@ const ASSET_ROOT = '/asset';
 const primaryNavData = [
   { id: 'home', label: '首页', icon: 'svg_780d5d89.svg' },
   { id: 'workspace', label: '工作空间', icon: 'svg_ae39c5fa.svg' },
+  { id: 'business-brain', label: '业务大脑', icon: 'business-brain.png' },
   { id: 'tasks', label: '工单', icon: 'svg_c335d528.svg' },
 ];
 
@@ -251,6 +266,18 @@ const actionItems = [
   { id: 'connector', label: '连接器', variant: 'default' },
   { id: 'discover', label: '发现', variant: 'default' },
 ];
+
+// 各一级菜单对应的二级菜单列表
+const navSecondaryItemsMap = {
+  workspace: actionItems,
+  home: actionItems,
+  tasks: actionItems,
+  'business-brain': [
+    { id: 'brain-ontology', label: '本体空间', description: '业务模型与实体定义', variant: 'default' },
+    { id: 'brain-knowledge', label: '知识库', description: '结构化知识与文档管理', variant: 'default' },
+    { id: 'brain-rule', label: '规则库', description: '业务规则与策略配置', variant: 'default' },
+  ],
+};
 const projectData = ['12月度算薪', '11月度算薪', '10月度算薪'];
 const commandData = [
   { command: '/蓝图匹配', description: '基于实施蓝图匹配配置与知识' },
@@ -321,10 +348,16 @@ function PrimaryNavigation({ activeNav, onChange, onAvatarClick }) {
               activeNav === item.id ? '' : 'hover:bg-white/70'
             }`}
           >
-            <DesignIcon
-              name={item.icon}
-              className="h-8 w-8 transition-transform duration-300 ease-out will-change-transform group-hover:scale-[1.08]"
-            />
+            {typeof item.icon === 'string' ? (
+              <DesignIcon
+                name={item.icon}
+                className="h-8 w-8 transition-transform duration-300 ease-out will-change-transform group-hover:scale-[1.08]"
+              />
+            ) : (
+              <span className="inline-flex h-8 w-8 items-center justify-center text-[#333] transition-transform duration-300 ease-out will-change-transform group-hover:scale-[1.08]">
+                {item.icon}
+              </span>
+            )}
             <span className="pointer-events-none absolute left-full z-[70] ml-3 whitespace-nowrap rounded-md bg-black/[0.88] px-2 py-1 text-xs text-white opacity-0 transition-opacity group-hover:opacity-100">
               {item.label}
             </span>
@@ -347,6 +380,9 @@ function SecondarySidebar({
   activeExpert,
   activeHistory,
   workspace,
+  activeNav,
+  activeBrainTab,
+  onBrainTabChange,
   openMenu,
   onWorkspaceToggle,
   onWorkspaceChange,
@@ -381,45 +417,108 @@ function SecondarySidebar({
     skill: Lightbulb,
     connector: Link2,
     discover: Compass,
+    'brain-ontology': Boxes,
+    'brain-knowledge': Database,
+    'brain-rule': ShieldCheck,
   };
 
   return (
     <aside
       aria-label="二级菜单"
-      className="fixed bottom-2 left-[76px] top-2 z-50 flex w-[min(260px,calc(100vw-92px))] animate-slide-in flex-col gap-0 overflow-visible rounded-r-[20px] bg-canvas/95 shadow-panel backdrop-blur-xl md:static md:z-auto md:w-[260px] md:shrink-0 md:animate-none md:bg-transparent md:shadow-none"
+      className="fixed bottom-2 left-[76px] top-2 z-50 flex h-full w-[min(260px,calc(100vw-92px))] min-h-0 animate-slide-in flex-col gap-0 overflow-visible rounded-r-[20px] bg-canvas/95 shadow-panel md:static md:z-auto md:w-[260px] md:shrink-0 md:animate-none md:bg-transparent md:shadow-none"
     >
-      {/* [Section 0] 顶部标题栏 */}
-      <div className="flex h-[70px] shrink-0 items-center gap-2 px-[13px]">
-        <DesignIcon name="svg_ae39c5fa.svg" className="h-5 w-5 shrink-0" />
-        <span className="text-sm font-bold leading-[22px] text-[#1B2559]">工作空间</span>
-      </div>
+      {/* [Section 0] 顶部标题栏：联动一级菜单 */}
+      {(() => {
+        const navItem = primaryNavData.find((n) => n.id === activeNav) ?? primaryNavData[1];
+        return (
+          <div className="flex h-[70px] shrink-0 items-center gap-2 px-[13px]">
+            {typeof navItem.icon === 'string' ? (
+              <DesignIcon name={navItem.icon} className="h-5 w-5 shrink-0" />
+            ) : (
+              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center text-[#333]">
+                {navItem.icon}
+              </span>
+            )}
+            <span className="text-sm font-bold leading-[22px] text-[#1B2559]">{navItem.label}</span>
+          </div>
+        );
+      })()}
 
       {/* [Section 1] 分隔线 */}
       <div className="mx-5 h-px shrink-0 bg-[#E9EDF7]" />
 
-      {/* [Section 2] 功能入口 5 项 */}
-      <div className="flex shrink-0 flex-col gap-2 px-2 py-3">
-        {actionItems.map((item) => {
-          const Icon = actionIcon[item.id];
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                if (item.id === 'new-task') onNewTask?.();
-                else showToast(`${item.label}（演示）`);
+      {/* [Section 2] 功能入口（按一级菜单动态切换） */}
+      {activeNav === 'business-brain' ? (
+        // 业务大脑模式：优化样式和布局（更大行高、图标容器、描述文字、选中渐变）
+        <div className="relative flex shrink-0 flex-col gap-[6px] px-2 py-2">
+          {navSecondaryItemsMap['business-brain'].map((item, index) => {
+            const Icon = actionIcon[item.id] ?? Lightbulb;
+            const isActive = activeBrainTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onBrainTabChange(item.id)}
+                className={`group relative z-10 flex h-[52px] w-full items-center gap-3 rounded-xl px-3 text-left transition-all duration-200 ${
+                  isActive ? '' : 'hover:bg-white/60'
+                }`}
+              >
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-200 ${
+                    isActive ? 'bg-white/20' : 'bg-[#002FA7]/10 group-hover:bg-[#002FA7]/15'
+                  }`}
+                >
+                  <Icon className={`h-[16px] w-[16px] ${isActive ? 'text-white' : 'text-[#002FA7]'}`} />
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className={`truncate text-sm font-normal leading-[20px] ${isActive ? 'text-white' : 'text-[#1B2559]'}`}>
+                    {item.label}
+                  </span>
+                  <span className={`truncate text-[11px] leading-[16px] ${isActive ? 'text-white/70' : 'text-[#718096]'}`}>
+                    {item.description}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+          {/* 滑动指示器：跟随选中项上下移动 */}
+          {activeBrainTab && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute left-2 right-2 rounded-xl bg-[#002FA7] transition-[top] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              style={{
+                top: 8 + navSecondaryItemsMap['business-brain'].findIndex((i) => i.id === activeBrainTab) * 58,
+                height: 52,
               }}
-              className="flex h-[30px] w-full items-center gap-[9px] rounded-lg px-2 text-left text-[#333333] transition-colors hover:bg-[rgba(255,255,255,0.6)]"
-            >
-              <Icon className="h-4 w-4 shrink-0 text-[#333333]" />
-              <span className="text-sm leading-[22px]">{item.label}</span>
-            </button>
-          );
-        })}
-      </div>
+            />
+          )}
+        </div>
+      ) : (
+        <div className="flex shrink-0 flex-col gap-2 px-2 py-3">
+          {(navSecondaryItemsMap[activeNav] ?? actionItems).map((item) => {
+            const Icon = actionIcon[item.id] ?? Lightbulb;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  if (item.id === 'new-task') onNewTask?.();
+                  else showToast(`${item.label}（演示）`);
+                }}
+                className="flex h-[30px] w-full items-center gap-[9px] rounded-lg px-2 text-left text-[#333333] transition-colors hover:bg-[rgba(255,255,255,0.6)]"
+              >
+                <Icon className="h-4 w-4 shrink-0 text-[#333333]" />
+                <span className="text-sm leading-[22px]">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
-      {/* [Section 3] 工作空间列表 */}
-      <div className="flex shrink-0 flex-col px-2">
+      {/* [Section 3 + 4] 工作空间列表 + 历史对话（业务大脑模式下隐藏） */}
+      {activeNav !== 'business-brain' && (
+        <>
+          <div className="flex shrink-0 flex-col px-2">
         <button
           type="button"
           onClick={() => setWsCollapsed((v) => !v)}
@@ -537,6 +636,8 @@ function SecondarySidebar({
           </div>
         </div>
       </div>
+        </>
+      )}
 
       {confirmDeleteItem && createPortal(
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
@@ -1925,9 +2026,9 @@ function RightPanel({
         panelMode
           ? 'fixed inset-0 z-auto w-full h-full p-3 bg-white shadow-none rounded-none'
           : panelExpanded
-            ? 'fixed inset-0 z-[80] w-full h-full p-6 animate-fade-up bg-canvas/98 backdrop-blur-xl'
+            ? 'fixed inset-0 z-[80] w-full h-full p-6 animate-fade-up !bg-white'
             : [
-                'fixed bottom-2 right-2 top-2 z-50 h-auto w-[min(440px,calc(100vw-16px))] bg-white p-4 shadow-none sm:bottom-3 sm:right-3 sm:top-3 xl:static xl:inset-auto xl:bottom-auto xl:right-auto xl:top-auto xl:left-auto xl:z-auto xl:h-full xl:w-auto xl:self-stretch xl:min-w-0 xl:animate-none xl:shadow-none xl:rounded-2xl',
+                'fixed bottom-2 right-2 top-2 z-50 h-auto w-[min(440px,calc(100vw-16px))] !bg-white p-4 shadow-none sm:bottom-3 sm:right-3 sm:top-3 xl:relative xl:inset-auto xl:bottom-auto xl:right-auto xl:top-auto xl:left-auto xl:z-1 xl:h-full xl:w-auto xl:self-stretch xl:min-w-0 xl:animate-none xl:shadow-none xl:rounded-2xl',
                 open
                   ? 'animate-slide-in'
                   : 'pointer-events-none translate-x-6 opacity-0 xl:translate-x-0 xl:p-0 xl:gap-0',
@@ -1935,7 +2036,7 @@ function RightPanel({
         !panelMode && (!open || animating) ? 'overflow-hidden' : '',
         dragClass,
       ].join(' ')}
-      style={panelMode ? undefined : style}
+      style={panelMode ? undefined : { ...style, backgroundColor: '#ffffff' }}
       aria-label="工作流程与产物"
       aria-hidden={!panelMode && !open}
       {...restProps}
@@ -2308,6 +2409,4525 @@ function getMockResponse(question, expertId) {
   return `我已收到你的问题：“${question || '附件分析'}”。\n\n我会基于当前${expertId === 'payroll' ? '算薪' : '知识沉淀'}空间的实施蓝图、共享知识与流程上下文进行分析。当前为 mock 演示模式，你可以继续询问算薪结果、规则来源或异常定位。`;
 }
 
+const kbDepartments = [
+  {
+    id: 'hr',
+    name: '人力资源部',
+    employees: [
+      { name: 'Frank Hu', account: 'CDP-hr-jia', title: 'HRBP' },
+      { name: '李静', account: 'CDP-hr-lij', title: '人力资源经理' },
+      { name: '王工', account: 'CDP-hr-wangg', title: '招聘专员' },
+      { name: '张磊', account: 'CDP-hr-zhanglei', title: '薪酬绩效主管' },
+      { name: '陈晨', account: 'CDP-hr-chenc', title: '人事专员' },
+    ],
+  },
+  {
+    id: 'payroll',
+    name: '薪酬福利部',
+    employees: [
+      { name: '赵敏', account: 'CDP-pay-zhaom', title: '薪酬经理' },
+      { name: '孙悦', account: 'CDP-pay-suny', title: '薪酬专员' },
+      { name: '周航', account: 'CDP-pay-zhouh', title: '福利专员' },
+    ],
+  },
+  {
+    id: 'finance',
+    name: '财务部',
+    employees: [
+      { name: '刘洋', account: 'CDP-fin-liuy', title: '财务经理' },
+      { name: '吴桐', account: 'CDP-fin-wut', title: '会计' },
+    ],
+  },
+  {
+    id: 'it',
+    name: '信息技术部',
+    employees: [
+      { name: '徐磊', account: 'CDP-it-xul', title: '技术经理' },
+      { name: '何雨', account: 'CDP-it-hey', title: '前端工程师' },
+    ],
+  },
+  {
+    id: 'cs',
+    name: '客户成功部',
+    employees: [
+      { name: '林晓', account: 'CDP-cs-linx', title: '客户成功经理' },
+      { name: '郑凯', account: 'CDP-cs-zhengk', title: '实施顾问' },
+    ],
+  },
+];
+const kbAllEmployees = kbDepartments.flatMap((dept) =>
+  dept.employees.map((employee) => ({ ...employee, deptId: dept.id, deptName: dept.name }))
+);
+
+function Stepper({ steps, current, onChange, disabled = false }) {
+  return (
+    <ol className="mb-3 flex w-full items-center gap-x-3 rounded-xl bg-white px-5 py-4">
+      {steps.map((step, index) => {
+        const active = current === step.n;
+        const done = current > step.n;
+        return (
+          <li key={step.n} className="flex min-w-0 flex-1 items-center gap-3 last:flex-none">
+            <button
+              type="button"
+              disabled={!done || disabled}
+              aria-current={active ? 'step' : undefined}
+              onClick={() => {
+                if (done && !disabled) onChange?.(step.n);
+              }}
+              className={`flex items-center gap-2 whitespace-nowrap text-sm transition-colors ${
+                active
+                  ? 'font-medium text-[#1B2559]'
+                  : done
+                    ? 'text-[#41475E] hover:text-[#002FA7]'
+                    : 'cursor-default text-[#718096]'
+              }`}
+            >
+              <span
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-medium transition-colors ${
+                  active
+                    ? 'bg-[#002FA7] text-white'
+                    : done
+                      ? 'bg-[#E4EDFF] text-[#002FA7]'
+                      : 'bg-[#F0F2F7] text-[#718096]'
+                }`}
+              >
+                {done ? <Check className="h-3.5 w-3.5" /> : step.n}
+              </span>
+              {step.label}
+            </button>
+            {index < steps.length - 1 && (
+              <span
+                aria-hidden="true"
+                className={`h-px min-w-4 flex-1 transition-colors ${done ? 'bg-[#002FA7]/30' : 'bg-[#E9EDF7]'}`}
+              />
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function useFocusTrap(active) {
+  const containerRef = useRef(null);
+  useEffect(() => {
+    if (!active) return undefined;
+    const container = containerRef.current;
+    if (!container) return undefined;
+    const previous = document.activeElement;
+    const focusableSelector =
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const timer = window.setTimeout(() => {
+      const preferred = container.querySelector('[data-autofocus]');
+      const nodes = container.querySelectorAll(focusableSelector);
+      (preferred ?? nodes[0] ?? container).focus({ preventScroll: true });
+    }, 0);
+    const onKeyDown = (event) => {
+      if (event.key !== 'Tab') return;
+      const nodes = Array.from(container.querySelectorAll(focusableSelector)).filter(
+        (el) => el.offsetParent !== null
+      );
+      if (!nodes.length) {
+        event.preventDefault();
+        container.focus();
+        return;
+      }
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === container)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    container.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.clearTimeout(timer);
+      container.removeEventListener('keydown', onKeyDown);
+      if (previous instanceof HTMLElement && document.contains(previous)) {
+        previous.focus({ preventScroll: true });
+      }
+    };
+  }, [active]);
+  return containerRef;
+}
+
+function useCloseFallback(closing, finish) {
+  const finishRef = useRef(finish);
+  finishRef.current = finish;
+  useEffect(() => {
+    if (!closing) return undefined;
+    const timer = window.setTimeout(() => finishRef.current?.(), 320);
+    return () => window.clearTimeout(timer);
+  }, [closing]);
+}
+
+function handleMenuKeyDown(event, onClose, triggerRef) {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    onClose?.();
+    triggerRef?.current?.focus?.();
+    return;
+  }
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    const items = Array.from(event.currentTarget.querySelectorAll('button:not([disabled])'));
+    if (!items.length) return;
+    const index = items.indexOf(document.activeElement);
+    const nextIndex =
+      event.key === 'ArrowDown' ? (index + 1) % items.length : (index - 1 + items.length) % items.length;
+    items[nextIndex]?.focus();
+  }
+}
+
+function handleMenuTriggerKeyDown(event, open, onClose) {
+  if (!open) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    onClose?.();
+    return;
+  }
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    event.currentTarget.parentElement
+      ?.querySelector('[role="menu"] button:not([disabled])')
+      ?.focus();
+  }
+}
+
+function RuleHeaderFilter({ label, value, options, onChange, menuId, openMenu, setOpenMenu }) {
+  const menuRef = useRef(null);
+  const buttonRef = useRef(null);
+  const [position, setPosition] = useState(null);
+  const open = openMenu === menuId;
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = () => setOpenMenu(null);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [open, setOpenMenu]);
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="menu"
+        onClick={(event) => {
+          event.stopPropagation();
+          if (open) {
+            setOpenMenu(null);
+            return;
+          }
+          const rect = buttonRef.current.getBoundingClientRect();
+          setPosition({ top: rect.bottom + 4, left: rect.left });
+          setOpenMenu(menuId);
+        }}
+        onKeyDown={(event) => {
+          if (!open) return;
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            setOpenMenu(null);
+            return;
+          }
+          if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            menuRef.current?.querySelector('button:not([disabled])')?.focus();
+          }
+        }}
+        className={`-ml-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-1 transition-colors hover:bg-[#E9EDF7] ${
+          value !== '全部' ? 'bg-[#E9EDF7] font-medium text-[#002FA7]' : ''
+        }`}
+      >
+        {label}
+        <ChevronDown className={`h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && position && createPortal(
+        <div
+          ref={menuRef}
+          role="menu"
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => handleMenuKeyDown(event, () => setOpenMenu(null), buttonRef)}
+          style={{ position: 'fixed', top: position.top, left: position.left }}
+          className="z-[80] w-40 animate-fade-up rounded-xl bg-white p-1 text-xs text-[#41475E] shadow-panel"
+        >
+          {options.map((option) => {
+            const selected = value === option;
+            return (
+              <button
+                key={option}
+                type="button"
+                onClick={() => {
+                  onChange(option);
+                  setOpenMenu(null);
+                }}
+                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-[#F5F7FF] ${
+                  selected ? 'bg-[#E4EDFF] font-medium text-[#002FA7]' : ''
+                }`}
+              >
+                {option}
+                {selected && <Check className="h-3.5 w-3.5" />}
+              </button>
+            );
+          })}
+        </div>,
+        document.body
+      )}
+    </>
+  );
+}
+
+function BusinessBrainPage({ activeBrainTab, leftOpen, onCollapseNav, showToast }) {
+  const [selectedOntology, setSelectedOntology] = useState(null);
+  const [drawerClosing, setDrawerClosing] = useState(false);
+  const [sourceFilter, setSourceFilter] = useState(null);
+  const [sourceMenuOpen, setSourceMenuOpen] = useState(false);
+  const [kbSearch, setKbSearch] = useState('');
+  const [kbPage, setKbPage] = useState(1);
+  const [selectedKb, setSelectedKb] = useState(null);
+  const [kbDrawerClosing, setKbDrawerClosing] = useState(false);
+  const [kbDrawerTab, setKbDrawerTab] = useState('knowledge');
+  const [kbKnowledgeView, setKbKnowledgeView] = useState('list');
+  const [kbOntologyFilter, setKbOntologyFilter] = useState('all');
+  const [kbStatusFilter, setKbStatusFilter] = useState('全部');
+  const [kbFileDir, setKbFileDir] = useState('all');
+  const [kbIngestFilter, setKbIngestFilter] = useState('全部');
+  const [kbTaskStatusFilter, setKbTaskStatusFilter] = useState('全部');
+  const [kbFileSort, setKbFileSort] = useState(null);
+  const [selectedKbItem, setSelectedKbItem] = useState(null);
+  const [kbItemDrawerClosing, setKbItemDrawerClosing] = useState(false);
+  const [selectedKbFile, setSelectedKbFile] = useState(null);
+  const [kbFileDrawerClosing, setKbFileDrawerClosing] = useState(false);
+  const [kbOwnerChip, setKbOwnerChip] = useState({ name: 'Frank Hu', account: 'CDP-hr-jia' });
+  const [kbReviewers, setKbReviewers] = useState([{ name: 'Frank Hu', account: 'CDP-hr-jia' }]);
+  const [kbPickerMode, setKbPickerMode] = useState(null);
+  const [kbPickerClosing, setKbPickerClosing] = useState(false);
+  const [kbPickerDept, setKbPickerDept] = useState('hr');
+  const [kbPickerSearch, setKbPickerSearch] = useState('');
+  const [kbPickerSelected, setKbPickerSelected] = useState([]);
+  const [kbWorkspaceId, setKbWorkspaceId] = useState('');
+  const [kbBoundWorkspace, setKbBoundWorkspace] = useState('ws-pay-assistant');
+  const [kbKnowledgeSearch, setKbKnowledgeSearch] = useState('');
+  const [kbOwnerSaved, setKbOwnerSaved] = useState({ name: 'Frank Hu', account: 'CDP-hr-jia' });
+  const [kbReviewersSaved, setKbReviewersSaved] = useState([{ name: 'Frank Hu', account: 'CDP-hr-jia' }]);
+  const [kbUnbindConfirm, setKbUnbindConfirm] = useState(false);
+  const [kbBindConfirm, setKbBindConfirm] = useState(null);
+  const [kbPickerActiveIndex, setKbPickerActiveIndex] = useState(0);
+  const [kbPickerKeyNav, setKbPickerKeyNav] = useState(false);
+  const [kbCreateOpen, setKbCreateOpen] = useState(false);
+  const [kbCreateClosing, setKbCreateClosing] = useState(false);
+  const [kbCreateName, setKbCreateName] = useState('');
+  const [kbCreateDesc, setKbCreateDesc] = useState('');
+  const [kbCreateTags, setKbCreateTags] = useState([]);
+  const [kbCreateOwner, setKbCreateOwner] = useState({ name: 'Frank Hu', account: 'CDP-hr-jia' });
+  const [kbCreateTouched, setKbCreateTouched] = useState(false);
+  const [kbCreateDiscardConfirm, setKbCreateDiscardConfirm] = useState(false);
+  const [kbCustomBases, setKbCustomBases] = useState([]);
+  const [kbHighlightId, setKbHighlightId] = useState(null);
+  const kbHighlightTimerRef = useRef(null);
+  const [kbMetaMap, setKbMetaMap] = useState({});
+  const [kbSettingsDiscardAction, setKbSettingsDiscardAction] = useState(null);
+  const ontologyDrawerRef = useFocusTrap(Boolean(selectedOntology));
+  const kbDrawerRef = useFocusTrap(Boolean(selectedKb));
+  const kbCreateDrawerRef = useFocusTrap(Boolean(kbCreateOpen));
+  const kbSettingsDirty =
+    (kbOwnerChip?.account ?? '') !== (kbOwnerSaved?.account ?? '') ||
+    kbReviewers.map((item) => item.account).join(',') !== kbReviewersSaved.map((item) => item.account).join(',');
+  const kbOwnerReviewersValid = Boolean(kbOwnerChip) && kbReviewers.length > 0;
+  const kbCreateDirty = Boolean(
+    kbCreateName.trim() ||
+      kbCreateDesc.trim() ||
+      kbCreateTags.length ||
+      (kbCreateOwner?.account ?? '') !== 'CDP-hr-jia'
+  );
+  const updateKbMeta = (kbId, patch) => {
+    if (!kbId) return;
+    setKbMetaMap((prev) => ({ ...prev, [kbId]: { ...(prev[kbId] ?? {}), ...patch } }));
+  };
+  const kbItemDrawerRef = useFocusTrap(Boolean(selectedKbItem));
+  const kbFileDrawerRef = useFocusTrap(Boolean(selectedKbFile));
+  const kbPickerDrawerRef = useFocusTrap(Boolean(kbPickerMode));
+  const openKbCreateDrawer = () => {
+    setKbCreateName('');
+    setKbCreateDesc('');
+    setKbCreateTags([]);
+    setKbCreateOwner({ name: 'Frank Hu', account: 'CDP-hr-jia' });
+    setKbCreateTouched(false);
+    setKbCreateDiscardConfirm(false);
+    setKbCreateClosing(false);
+    setKbCreateOpen(true);
+  };
+  const closeKbCreateDrawer = () => {
+    if (kbCreateDirty && !kbCreateDiscardConfirm) {
+      setKbCreateDiscardConfirm(true);
+      return;
+    }
+    setKbCreateDiscardConfirm(false);
+    setKbCreateClosing(true);
+  };
+  const submitKbCreate = () => {
+    setKbCreateTouched(true);
+    const name = kbCreateName.trim();
+    const desc = kbCreateDesc.trim();
+    const owner = kbCreateOwner?.account ?? '';
+    const duplicate = knowledgeBases.some((kb) => kb.name === name);
+    if (!name || name.length > 30 || duplicate || desc.length > 60 || !owner) return;
+    const newId = `kb-custom-${Date.now()}`;
+    setKbCustomBases((prev) => [
+      ...prev,
+      {
+        id: newId,
+        name,
+        subName: name,
+        ontology: kbCreateTags.length ? kbCreateTags.join('、') : '—',
+        owner,
+        docCount: 0,
+        pendingCount: 0,
+        roles: '负责人',
+        files: [],
+        pending: [],
+      },
+    ]);
+    setKbMetaMap((prev) => ({
+      ...prev,
+      [newId]: { ownerChip: kbCreateOwner, reviewers: [kbCreateOwner], boundWorkspace: '' },
+    }));
+    setKbCreateDiscardConfirm(false);
+    setKbCreateClosing(true);
+    setKbSearch('');
+    setKbPage(1);
+    setKbHighlightId(newId);
+    if (kbHighlightTimerRef.current) window.clearTimeout(kbHighlightTimerRef.current);
+    kbHighlightTimerRef.current = window.setTimeout(() => setKbHighlightId(null), 2400);
+    showToast?.(`已创建知识库「${name}」`, 'success');
+  };
+  const ruleImportRuleParseSteps = ['读取文件内容', '切分文档段落', '识别规则条目', '生成草稿预览'];
+  const ruleImportRuleItems = [
+    {
+      id: 'ri-1',
+      title: '加班费计算基数',
+      source: '考勤与加班规则.docx · 第 3 段',
+      mode: '程序读出',
+      desc: '加班费计算基数 = 基本工资 + 岗位工资，不含补贴与奖金。',
+    },
+    {
+      id: 'ri-2',
+      title: '试用期社保缴纳',
+      source: '社保缴纳说明.pdf · 第 2 段',
+      mode: 'AI 读出',
+      desc: '试用期员工自入职当月起按规定缴纳社会保险。',
+    },
+    {
+      id: 'ri-3',
+      title: '年终奖个税计税方式',
+      source: '个税口径.xlsx · Sheet1!B4',
+      mode: '程序读出',
+      desc: '年终奖可选择单独计税，一个纳税年度内仅可使用一次。',
+    },
+  ];
+  const knowledgeImportParseSteps = ['读取文件内容', '切分文档段落', '识别知识条目', '生成入库预览'];
+  const knowledgeImportItems = [
+    {
+      id: 'ki-1',
+      title: '组织管理—信息管理',
+      source: 'wester基础操作介绍.docx · 第 2 段',
+      mode: '程序读出',
+      desc: '组织信息管理、组织结构图、汇报关系图。',
+    },
+    {
+      id: 'ki-2',
+      title: '薪资管理 PY1 / PY2',
+      source: 'wester基础操作介绍.docx · 第 4 段',
+      mode: 'AI 读出',
+      desc: 'PY1 算薪核算覆盖数据汇总检查、薪资计算、薪资锁定、支付与发薪；PY2 覆盖薪资输入与核算结果。',
+    },
+    {
+      id: 'ki-3',
+      title: 'Wester 版本使用说明',
+      source: 'wester基础操作介绍.docx · 第 5 段',
+      mode: '程序读出',
+      desc: '2019 年下半年起新项目统一使用 Wester-PY2 版本。',
+    },
+  ];
+  const ruleImportTimersRef = useRef([]);
+  const clearRuleImportTimers = () => {
+    ruleImportTimersRef.current.forEach((timer) => clearTimeout(timer));
+    ruleImportTimersRef.current = [];
+  };
+  const openRuleImportDrawer = (target = 'rule', kbId = 'cdp-product-kb') => {
+    clearRuleImportTimers();
+    setRuleImportTarget(target);
+    setRuleImportKbId(kbId ?? 'cdp-product-kb');
+    setRuleImportStep(1);
+    setRuleImportCustomer('康师傅');
+    setRuleImportFile(null);
+    setRuleImportConfirmed([]);
+    setRuleImportDragging(false);
+    setRuleImportClosing(false);
+    setRuleImportParsing(false);
+    setRuleImportParsePhase(0);
+    setRuleImportDiscardConfirm(false);
+    setRuleImportOpen(true);
+  };
+  const closeRuleImportDrawer = () => {
+    if (ruleImportDirty && !ruleImportDiscardConfirm) {
+      setRuleImportDiscardConfirm(true);
+      return;
+    }
+    setRuleImportDiscardConfirm(false);
+    clearRuleImportTimers();
+    setRuleImportClosing(true);
+  };
+  const RULE_IMPORT_MAX_SIZE = 50 * 1024 * 1024;
+  const pickRuleImportFile = (file) => {
+    if (!file) return;
+    if (file.size > RULE_IMPORT_MAX_SIZE) {
+      showToast?.('单个文件不能超过 50 MB', 'warning');
+      return;
+    }
+    setRuleImportFile({ name: file.name, size: file.size });
+  };
+  const startRuleImportParse = () => {
+    if (!ruleImportFile) {
+      showToast?.('请先选择规则文件', 'warning');
+      return;
+    }
+    clearRuleImportTimers();
+    setRuleImportConfirmed([]);
+    setRuleImportParsing(true);
+    setRuleImportParsePhase(0);
+    setRuleImportStep(2);
+    ruleImportTimersRef.current = ruleImportParseSteps.map((_, index) =>
+      setTimeout(() => {
+        setRuleImportParsePhase(index + 1);
+        if (index === ruleImportParseSteps.length - 1) setRuleImportParsing(false);
+      }, (index + 1) * 500)
+    );
+  };
+  const cancelRuleImportParse = () => {
+    clearRuleImportTimers();
+    setRuleImportParsing(false);
+    setRuleImportParsePhase(0);
+    setRuleImportStep(1);
+  };
+  const formatRuleFileSize = (size) =>
+    size >= 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(size / 1024))} KB`;
+  const [ruleCategory, setRuleCategory] = useState('全部');
+  const [ruleOntology, setRuleOntology] = useState('全部');
+  const [ruleLayer, setRuleLayer] = useState('全部');
+  const [ruleSearch, setRuleSearch] = useState('');
+  const [ruleTab, setRuleTab] = useState('全部');
+  const [ruleDomain, setRuleDomain] = useState('全部');
+  const [ruleRegion, setRuleRegion] = useState('全部');
+  const [ruleCustomer, setRuleCustomer] = useState('全部');
+  const [ruleMenuOpen, setRuleMenuOpen] = useState(null);
+  const [ruleCreateMenuOpen, setRuleCreateMenuOpen] = useState(false);
+  const ruleCreateMenuRef = useRef(null);
+  const [ruleImportOpen, setRuleImportOpen] = useState(false);
+  const [ruleImportClosing, setRuleImportClosing] = useState(false);
+  const [ruleImportTarget, setRuleImportTarget] = useState('rule');
+  const [ruleImportKbId, setRuleImportKbId] = useState('cdp-product-kb');
+  const [ruleImportStep, setRuleImportStep] = useState(1);
+  const [ruleImportCustomer, setRuleImportCustomer] = useState('康师傅');
+  const [ruleImportFile, setRuleImportFile] = useState(null);
+  const [ruleImportConfirmed, setRuleImportConfirmed] = useState([]);
+  const [ruleImportDragging, setRuleImportDragging] = useState(false);
+  const [ruleImportParsing, setRuleImportParsing] = useState(false);
+  const [ruleImportParsePhase, setRuleImportParsePhase] = useState(0);
+  const [ruleImportDiscardConfirm, setRuleImportDiscardConfirm] = useState(false);
+  const [kbImportedByKb, setKbImportedByKb] = useState({});
+  const ruleImportParseSteps =
+    ruleImportTarget === 'knowledge' ? knowledgeImportParseSteps : ruleImportRuleParseSteps;
+  const ruleImportItems = ruleImportTarget === 'knowledge' ? knowledgeImportItems : ruleImportRuleItems;
+  const ruleImportDirty = ruleImportStep === 2 && ruleImportConfirmed.length > 0;
+  const ruleImportInputRef = useRef(null);
+  const ruleImportDrawerRef = useFocusTrap(Boolean(ruleImportOpen));
+  const ruleDraftEntries = [
+    {
+      id: 'e1',
+      title: 'wester基础操作介绍 · 培训目录',
+      summary: '组织管理—汇报关系图',
+      content:
+        '13三 CDP 组织结构图 下载该组织结构图 简体中文 duke.soap 该界面默认显示当前生效的最新的组织结构图首页(2019-08-20)初始化 2加载历史的组织结构图企业组织管理总部组织结构图 组织结构图时间轴部门主管:[未设置主管]汇报关系图部门人数: 0总: 1:可对其组织的“组织树”选中组织反显点隐藏总部直属组织管理下属组织进行隐藏 显示层级 [全部显示] 可对其组织进行隐藏职位管理上海 北京成本中心 载入 载入标准视图 载入个人视图 取消部门主管:[未设置主管]部门主管:[未设置主管]预算管理部门人数:0总: 1部门人数:0总: 0人事管理可对当前显示的组织结构图调整管理人事务码场进行进行存部门主管:[未设置主管]部门主管:[未设置主管]管理部门人数: 1总: 1部门人数: 0总: 0报表中心高级报表中心研发部销售部基本设置 部门主管:[未设置主管]部门主管:[未设置主管]部门人数:0总:0部门人数:0总: 0',
+    },
+    {
+      id: 'e2',
+      title: '培训目录',
+      summary: '组织管理',
+      content: '组织管理：员工的入离职管理、员工的信息查看和修改、人事报表。',
+    },
+    {
+      id: 'e3',
+      title: '人事管理',
+      summary: '员工的入离职管理',
+      content: '员工的入离职管理、员工的信息查看和修改、人事报表。',
+    },
+  ];
+  const ruleDraftTimerRef = useRef(null);
+  const [ruleDraftOpen, setRuleDraftOpen] = useState(false);
+  const [ruleDraftClosing, setRuleDraftClosing] = useState(false);
+  const [ruleDraftKb, setRuleDraftKb] = useState('CDP 产品知识库');
+  const [ruleDraftQuery, setRuleDraftQuery] = useState('');
+  const [ruleDraftEntryId, setRuleDraftEntryId] = useState('e1');
+  const [ruleDraftContent, setRuleDraftContent] = useState(ruleDraftEntries[0].content);
+  const [ruleDraftCustomer, setRuleDraftCustomer] = useState('ksf · 康师傅');
+  const [ruleDraftStatus, setRuleDraftStatus] = useState('idle');
+  const [ruleDraftInfoDismissed, setRuleDraftInfoDismissed] = useState(false);
+  const ruleDraftDrawerRef = useFocusTrap(Boolean(ruleDraftOpen));
+  useCloseFallback(drawerClosing, () => {
+    setSelectedOntology(null);
+    setDrawerClosing(false);
+  });
+  useCloseFallback(kbDrawerClosing, () => {
+    setSelectedKb(null);
+    setKbDrawerClosing(false);
+  });
+  useCloseFallback(kbItemDrawerClosing, () => {
+    setSelectedKbItem(null);
+    setKbItemDrawerClosing(false);
+  });
+  useCloseFallback(kbFileDrawerClosing, () => {
+    setSelectedKbFile(null);
+    setKbFileDrawerClosing(false);
+  });
+  useCloseFallback(kbPickerClosing, () => {
+    setKbPickerMode(null);
+    setKbPickerClosing(false);
+  });
+  useCloseFallback(kbCreateClosing, () => {
+    setKbCreateOpen(false);
+    setKbCreateClosing(false);
+  });
+  useCloseFallback(ruleDraftClosing, () => {
+    setRuleDraftOpen(false);
+    setRuleDraftClosing(false);
+  });
+  useCloseFallback(ruleImportClosing, () => {
+    setRuleImportOpen(false);
+    setRuleImportClosing(false);
+  });
+  useEffect(
+    () => () => {
+      ruleImportTimersRef.current.forEach((timer) => clearTimeout(timer));
+      ruleImportTimersRef.current = [];
+      if (ruleDraftTimerRef.current) clearTimeout(ruleDraftTimerRef.current);
+      if (kbHighlightTimerRef.current) clearTimeout(kbHighlightTimerRef.current);
+    },
+    []
+  );
+  const ruleDraftKeyword = ruleDraftQuery.trim().toLowerCase();
+  const ruleDraftFilteredEntries = ruleDraftEntries.filter(
+    (entry) =>
+      !ruleDraftKeyword ||
+      entry.title.toLowerCase().includes(ruleDraftKeyword) ||
+      entry.content.toLowerCase().includes(ruleDraftKeyword)
+  );
+  const ruleDraftEntry = ruleDraftEntries.find((entry) => entry.id === ruleDraftEntryId);
+  const openRuleDraftDrawer = () => {
+    if (ruleDraftTimerRef.current) clearTimeout(ruleDraftTimerRef.current);
+    setRuleDraftClosing(false);
+    setRuleDraftKb('CDP 产品知识库');
+    setRuleDraftQuery('');
+    setRuleDraftEntryId('e1');
+    setRuleDraftContent(ruleDraftEntries[0].content);
+    setRuleDraftCustomer('ksf · 康师傅');
+    setRuleDraftStatus('idle');
+    setRuleDraftInfoDismissed(false);
+    setRuleDraftOpen(true);
+  };
+  const closeRuleDraftDrawer = () => {
+    if (ruleDraftTimerRef.current) clearTimeout(ruleDraftTimerRef.current);
+    setRuleDraftClosing(true);
+  };
+  const startRuleDraft = () => {
+    if (!ruleDraftEntry || !ruleDraftContent.trim()) {
+      showToast?.('请先选择知识条目', 'warning');
+      return;
+    }
+    if (ruleDraftTimerRef.current) clearTimeout(ruleDraftTimerRef.current);
+    setRuleDraftStatus('drafting');
+    ruleDraftTimerRef.current = setTimeout(() => setRuleDraftStatus('failed'), 1200);
+  };
+  const applyRuleDraftQuery = (value) => {
+    setRuleDraftQuery(value);
+    const keyword = value.trim().toLowerCase();
+    const nextEntries = ruleDraftEntries.filter(
+      (entry) =>
+        !keyword ||
+        entry.title.toLowerCase().includes(keyword) ||
+        entry.content.toLowerCase().includes(keyword)
+    );
+    if (!nextEntries.some((entry) => entry.id === ruleDraftEntryId)) {
+      const first = nextEntries[0] ?? null;
+      setRuleDraftEntryId(first ? first.id : '');
+      setRuleDraftContent(first ? first.content : '');
+      setRuleDraftStatus('idle');
+    }
+  };
+  const [ontologyView, setOntologyView] = useState('table');
+  const [ontologySearch, setOntologySearch] = useState('');
+  const openOntologyDrawer = (item) => {
+    setDrawerClosing(false);
+    setSelectedOntology(item);
+  };
+  const closeOntologyDrawer = () => setDrawerClosing(true);
+  const openKbDrawer = (item) => {
+    const meta = kbMetaMap[item.id] ?? {};
+    const ownerChip = meta.ownerChip ?? { name: 'Frank Hu', account: 'CDP-hr-jia' };
+    const reviewers = meta.reviewers ?? [{ name: 'Frank Hu', account: 'CDP-hr-jia' }];
+    const boundWorkspace = meta.boundWorkspace ?? 'ws-pay-assistant';
+    setKbDrawerClosing(false);
+    setKbDrawerTab('knowledge');
+    setKbKnowledgeView('list');
+    setKbOntologyFilter('all');
+    setKbStatusFilter('全部');
+    setKbFileDir('all');
+    setKbIngestFilter('全部');
+    setKbTaskStatusFilter('全部');
+    setKbFileSort(null);
+    setSelectedKbItem(null);
+    setKbItemDrawerClosing(false);
+    setSelectedKbFile(null);
+    setKbFileDrawerClosing(false);
+    setKbOwnerChip(ownerChip);
+    setKbReviewers(reviewers);
+    setKbOwnerSaved(ownerChip);
+    setKbReviewersSaved(reviewers);
+    setKbKnowledgeSearch('');
+    setKbUnbindConfirm(false);
+    setKbBindConfirm(null);
+    setKbPickerMode(null);
+    setKbPickerClosing(false);
+    setKbPickerDept('hr');
+    setKbPickerSearch('');
+    setKbPickerSelected([]);
+    setKbPickerActiveIndex(0);
+    setKbWorkspaceId('');
+    setKbBoundWorkspace(boundWorkspace);
+    setKbSettingsDiscardAction(null);
+    setSelectedKb(item);
+  };
+  const closeKbDrawer = () => {
+    if (kbDrawerTab === 'settings' && kbSettingsDirty) {
+      setKbSettingsDiscardAction('close');
+      return;
+    }
+    setKbSettingsDiscardAction(null);
+    setKbDrawerClosing(true);
+  };
+  const switchKbDrawerTab = (key) => {
+    if (key === kbDrawerTab) return;
+    if (kbDrawerTab === 'settings' && kbSettingsDirty) {
+      setKbSettingsDiscardAction(key);
+      return;
+    }
+    setKbSettingsDiscardAction(null);
+    setKbDrawerTab(key);
+  };
+  const discardKbSettingsAndRun = () => {
+    const action = kbSettingsDiscardAction;
+    setKbOwnerChip(kbOwnerSaved);
+    setKbReviewers(kbReviewersSaved);
+    setKbSettingsDiscardAction(null);
+    if (action === 'close') setKbDrawerClosing(true);
+    else if (action) setKbDrawerTab(action);
+  };
+  const saveKbOwnerReviewers = () => {
+    if (!kbOwnerChip) {
+      showToast?.('请选择负责人', 'warning');
+      return;
+    }
+    if (!kbReviewers.length) {
+      showToast?.('请至少选择一名审核人', 'warning');
+      return;
+    }
+    setKbOwnerSaved(kbOwnerChip);
+    setKbReviewersSaved(kbReviewers);
+    setKbSettingsDiscardAction(null);
+    updateKbMeta(selectedKb?.id, { ownerChip: kbOwnerChip, reviewers: kbReviewers });
+    showToast?.('负责人与审核人已保存', 'success');
+  };
+  const applyKbBindWorkspace = (value) => {
+    setKbBoundWorkspace(value);
+    updateKbMeta(selectedKb?.id, { boundWorkspace: value });
+    setKbWorkspaceId('');
+    setKbBindConfirm(null);
+    showToast?.(`已绑定工作空间 ${value}`, 'success');
+  };
+  const submitKbBindWorkspace = () => {
+    const next = kbWorkspaceId.trim();
+    if (!next || next === kbBoundWorkspace) return;
+    if (kbBoundWorkspace) {
+      setKbBindConfirm(next);
+      return;
+    }
+    applyKbBindWorkspace(next);
+  };
+  const openKbItemDrawer = (item) => {
+    setKbItemDrawerClosing(false);
+    setSelectedKbItem(item);
+  };
+  const closeKbItemDrawer = () => setKbItemDrawerClosing(true);
+  const openKbFileDrawer = (file) => {
+    setKbFileDrawerClosing(false);
+    setSelectedKbFile(file);
+  };
+  const closeKbFileDrawer = () => setKbFileDrawerClosing(true);
+  const openKbPicker = (mode) => {
+    const initial =
+      mode === 'owner'
+        ? (kbOwnerChip ? [kbOwnerChip] : [])
+        : mode === 'createOwner'
+          ? (kbCreateOwner ? [kbCreateOwner] : [])
+          : [...kbReviewers];
+    const currentDept = initial
+      .map((item) => kbAllEmployees.find((employee) => employee.account === item.account)?.deptId)
+      .find(Boolean);
+    setKbPickerClosing(false);
+    setKbPickerMode(mode);
+    setKbPickerDept(currentDept ?? 'hr');
+    setKbPickerSearch('');
+    setKbPickerSelected(initial);
+    setKbPickerActiveIndex(0);
+    setKbPickerKeyNav(false);
+  };
+  const closeKbPicker = () => setKbPickerClosing(true);
+  const toggleKbPickerEmployee = (employee) => {
+    setKbPickerSelected((prev) => {
+      if (kbPickerMode === 'owner' || kbPickerMode === 'createOwner') return [employee];
+      return prev.some((item) => item.account === employee.account)
+        ? prev.filter((item) => item.account !== employee.account)
+        : [...prev, employee];
+    });
+  };
+  const confirmKbPicker = () => {
+    if (kbPickerMode === 'owner') {
+      setKbOwnerChip(kbPickerSelected[0] ?? null);
+    } else if (kbPickerMode === 'createOwner') {
+      setKbCreateOwner(kbPickerSelected[0] ?? null);
+    } else {
+      setKbReviewers(kbPickerSelected);
+    }
+    setKbPickerClosing(true);
+  };
+  useEffect(() => {
+    setSelectedOntology(null);
+    setDrawerClosing(false);
+    setSourceFilter(null);
+    setSourceMenuOpen(false);
+    setKbSearch('');
+    setKbPage(1);
+    setSelectedKb(null);
+    setKbDrawerClosing(false);
+    setKbDrawerTab('knowledge');
+    setKbKnowledgeView('list');
+    setKbOntologyFilter('all');
+    setKbStatusFilter('全部');
+    setKbFileDir('all');
+    setKbIngestFilter('全部');
+    setKbTaskStatusFilter('全部');
+    setKbFileSort(null);
+    setSelectedKbItem(null);
+    setKbItemDrawerClosing(false);
+    setSelectedKbFile(null);
+    setKbFileDrawerClosing(false);
+    setKbOwnerChip({ name: 'Frank Hu', account: 'CDP-hr-jia' });
+    setKbReviewers([{ name: 'Frank Hu', account: 'CDP-hr-jia' }]);
+    setKbOwnerSaved({ name: 'Frank Hu', account: 'CDP-hr-jia' });
+    setKbReviewersSaved([{ name: 'Frank Hu', account: 'CDP-hr-jia' }]);
+    setKbKnowledgeSearch('');
+    setKbUnbindConfirm(false);
+    setKbBindConfirm(null);
+    setKbPickerMode(null);
+    setKbPickerClosing(false);
+    setKbPickerDept('hr');
+    setKbPickerSearch('');
+    setKbPickerSelected([]);
+    setKbPickerActiveIndex(0);
+    setKbWorkspaceId('');
+    setKbBoundWorkspace('ws-pay-assistant');
+    setRuleCategory('全部');
+    setRuleOntology('全部');
+    setRuleLayer('全部');
+    setRuleSearch('');
+    setRuleTab('全部');
+    setRuleDomain('全部');
+    setRuleRegion('全部');
+    setRuleCustomer('全部');
+    setRuleMenuOpen(null);
+    setRuleCreateMenuOpen(false);
+    setRuleImportOpen(false);
+    setRuleImportClosing(false);
+    setRuleImportStep(1);
+    setRuleImportFile(null);
+    setRuleImportConfirmed([]);
+    setRuleImportDragging(false);
+    setRuleImportParsing(false);
+    setRuleImportParsePhase(0);
+    setRuleImportDiscardConfirm(false);
+    setKbCreateDiscardConfirm(false);
+    setRuleDraftOpen(false);
+    setRuleDraftClosing(false);
+    clearRuleImportTimers();
+    setOntologyView('table');
+    setOntologySearch('');
+  }, [activeBrainTab]);
+  useEffect(() => {
+    if (!sourceMenuOpen) return undefined;
+    const close = () => setSourceMenuOpen(false);
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, [sourceMenuOpen]);
+  useEffect(() => {
+    if (!ruleMenuOpen) return undefined;
+    const close = () => setRuleMenuOpen(null);
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, [ruleMenuOpen]);
+  useEffect(() => {
+    if (!ruleCreateMenuOpen) return undefined;
+    const close = (event) => {
+      if (event.target instanceof Node && ruleCreateMenuRef.current?.contains(event.target)) return;
+      setRuleCreateMenuOpen(false);
+    };
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setRuleCreateMenuOpen(false);
+    };
+    document.addEventListener('click', close);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('click', close);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [ruleCreateMenuOpen]);
+  useEffect(() => {
+    if (!selectedOntology && !selectedKb && !kbPickerMode && !selectedKbFile && !kbCreateOpen && !ruleImportOpen && !ruleDraftOpen) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key !== 'Escape') return;
+      if (ruleDraftOpen) {
+        closeRuleDraftDrawer();
+        return;
+      }
+      if (ruleImportOpen) {
+        closeRuleImportDrawer();
+        return;
+      }
+      if (kbPickerMode) {
+        setKbPickerClosing(true);
+        return;
+      }
+      if (kbCreateOpen) {
+        closeKbCreateDrawer();
+        return;
+      }
+      if (selectedKbItem) {
+        setKbItemDrawerClosing(true);
+        return;
+      }
+      if (selectedKbFile) {
+        setKbFileDrawerClosing(true);
+        return;
+      }
+      if (selectedOntology) setDrawerClosing(true);
+      if (selectedKb) {
+        if (kbDrawerTab === 'settings' && kbSettingsDirty) {
+          setKbSettingsDiscardAction('close');
+          return;
+        }
+        setKbDrawerClosing(true);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [selectedOntology, selectedKb, selectedKbItem, selectedKbFile, kbPickerMode, kbCreateOpen, ruleImportOpen, ruleDraftOpen, kbDrawerTab, kbSettingsDirty, kbCreateDirty, ruleImportDirty, kbCreateDiscardConfirm, ruleImportDiscardConfirm]);
+  const tabMeta = {
+    'brain-ontology': {
+      label: '本体空间',
+      desc: '业务模型与实体定义',
+      info: '查看本客户可见的本体空间，点击「进入」可查看每个本体的对象（类型）与固定取值。',
+    },
+    'brain-knowledge': {
+      label: '知识库',
+      desc: '结构化知识与文档管理',
+      info: '管理本客户可管理的知识库，点击「进入」可查看原文件、待审核与设置。',
+    },
+    'brain-rule': {
+      label: '规则库',
+      desc: '业务规则与策略配置',
+      info: '管理业务规则与策略配置，查看规则的生效范围与关联本体。',
+    },
+  }[activeBrainTab] ?? { label: '本体空间', desc: '', info: '' };
+
+  const sourceTagClass = {
+    本客户副本: 'bg-[#EAF8EF] text-[#1E9E5A]',
+    通用: 'bg-[#EAF1FF] text-[#002FA7]',
+    'CDP 自有': 'bg-[#E6F7F7] text-[#0E8A8A]',
+    服务客户: 'bg-[#EAF1FF] text-[#1E5EFF]',
+  };
+  const ontologyList = [
+    {
+      id: 'legal',
+      name: '法律法规',
+      code: 'legal_C-CDP-001',
+      desc: '国家地区、行政区域、政府机构，以及法律、法规、规章、规范性文件的知识库用的领域标签',
+      source: '本客户副本',
+      modules: '国家地区与法律法规、CDP 的产品与客户（本客户）',
+      objectCount: 10,
+      fixedCount: 11,
+      knowledge: '—',
+      objects: ['国家地区', '行政区域', '政府机构', '法律法规', '行政法规', '部门规章', '地方性法规', '自治条例', '规范性文件', '司法案例'],
+      fixedValues: ['地区编码', '行政区划级别', '生效日期', '失效日期', '法规文号', '发布机关', '法规层级', '适用地区', '政策类别', '效力状态', '版本号'],
+    },
+    {
+      id: 'product',
+      name: '产品知识',
+      code: 'product_C-CDP-001',
+      desc: '软件产品、子应用、功能菜单、第三方系统对接和客户企业的知识库用的领域标签。内容由组织自己导入，平台模块不带这个标签',
+      source: '本客户副本',
+      modules: '国家地区与法律法规、CDP 的产品与客户（本客户）',
+      objectCount: 10,
+      fixedCount: 11,
+      knowledge: 'CDP 产品知识库',
+      objects: ['软件产品', '子应用', '功能菜单', '第三方系统', '客户企业', '产品模块', '接口服务', '数据对象', '业务流程', '知识文档'],
+      fixedValues: ['产品名称', '产品版本', '模块编码', '菜单路径', '系统类型', '对接方式', '客户名称', '所属行业', '启用状态', '上线日期', '文档版本'],
+    },
+    {
+      id: 'general',
+      name: '通用',
+      code: '',
+      desc: '最上层的本体空间：社保和公积金的法规，概念和每个城市、每个生效期的上下限，带出处。CDP Know How 和每个服务客户的算薪都只读引用它。',
+      source: '通用',
+      modules: '法规（社保与公积金）',
+      objectCount: 1,
+      fixedCount: 2,
+      knowledge: '—',
+      objects: ['社保公积金法规'],
+      fixedValues: ['社保缴费基数上下限', '公积金缴存比例'],
+    },
+    {
+      id: 'knowhow',
+      name: 'CDP Know How',
+      code: '',
+      desc: 'CDP 自己的算薪知识：对象、关系、动作和规则，为每个服务客户算薪时只读引用；客户看不到。',
+      source: 'CDP 自有',
+      modules: '通用',
+      objectCount: 15,
+      fixedCount: 1,
+      knowledge: '—',
+      objects: ['员工', '雇佣关系', '岗位', '部门', '薪酬项目', '算薪周期', '考勤记录', '社保方案', '公积金方案', '个税规则', '薪资单', '发薪批次', '调整单', '审批流程', '报表'],
+      fixedValues: ['通用算薪口径'],
+    },
+    {
+      id: 'salary-ksf',
+      name: '薪资（康师傅）',
+      code: '',
+      desc: 'CDP 为服务客户维护的算薪本体：对象、固定取值、相关规则和动作。',
+      source: '服务客户',
+      modules: '通用、CDP Know How',
+      objectCount: 0,
+      fixedCount: 0,
+      knowledge: '—',
+      objects: [],
+      fixedValues: [],
+    },
+    {
+      id: 'salary-clientb',
+      name: '薪资（客户B）',
+      code: '',
+      desc: 'CDP 为服务客户维护的算薪本体：对象、固定取值、相关规则和动作。',
+      source: '服务客户',
+      modules: '通用、CDP Know How',
+      objectCount: 0,
+      fixedCount: 0,
+      knowledge: '—',
+      objects: [],
+      fixedValues: [],
+    },
+  ];
+  const sourceOptions = ['本客户副本', '通用', 'CDP 自有', '服务客户'];
+  const ontologyKeyword = ontologySearch.trim().toLowerCase();
+  const filteredOntologyList = ontologyList.filter((item) => {
+    if (sourceFilter && item.source !== sourceFilter) return false;
+    if (!ontologyKeyword) return true;
+    return (
+      item.name.toLowerCase().includes(ontologyKeyword) ||
+      (item.code ?? '').toLowerCase().includes(ontologyKeyword) ||
+      item.desc.toLowerCase().includes(ontologyKeyword)
+    );
+  });
+  const ontologyEmptyMessage = ontologyKeyword ? '没有匹配的本体空间' : '当前来源下暂无本体空间';
+  const defaultKnowledgeBases = [
+    {
+      id: 'cdp-product-kb',
+      name: 'CDP 产品知识库',
+      subName: 'CDP 产品知识库',
+      ontology: 'product',
+      owner: 'CDP-hr-jia',
+      docCount: 1,
+      pendingCount: 0,
+      roles: '负责人、审核人',
+      files: [
+        { name: 'CDP 产品知识库使用说明.docx', meta: '128 KB · 2026-12-10', status: '在用' },
+      ],
+      pending: [],
+    },
+  ];
+  const knowledgeBases = [...defaultKnowledgeBases, ...kbCustomBases];
+  const kbCreateTagOptions = ontologyList.map((item) => item.name);
+  const kbCreateDuplicate =
+    Boolean(kbCreateName.trim()) && knowledgeBases.some((kb) => kb.name === kbCreateName.trim());
+  const kbPickerKeyword = kbPickerSearch.trim().toLowerCase();
+  const kbPickerEmployees = kbPickerKeyword
+    ? kbAllEmployees.filter(
+        (employee) =>
+          employee.name.toLowerCase().includes(kbPickerKeyword) ||
+          employee.account.toLowerCase().includes(kbPickerKeyword)
+      )
+    : kbAllEmployees.filter((employee) => employee.deptId === kbPickerDept);
+  const kbFileList = [
+    {
+      id: 'doc-524cfd9e4b83',
+      title: 'wester基础操作介绍',
+      version: '1.0',
+      layer: 'CDP 方法论',
+      revision: 1,
+      validRange: '2026-12-01 ~ 2027-04-01',
+      uploader: 'CDP-hr-jia',
+      chunkCount: 61,
+      ingestStatus: 'done',
+      dir: 'none',
+      chunks: [
+        {
+          no: 1,
+          text: 'wester基础操作介绍 Provide adoptable, reliable and scalable HCM services through integrated software platform C-II Wester基础操作介绍 日期: 2020-3-30',
+          tag: '',
+        },
+        {
+          no: 2,
+          text: '培训目录 组织管理 组织信息管理、组织结构图、汇报关系图 人事管理 员工的入离职管理、员工的信息查看和修改、人事报表 薪资管理 PY1：算薪核算（数据汇总检查、数据准备、薪资计算、薪资锁定、薪资支付、完成发薪）-----薪资期结、银行报盘、历史薪资数据、薪资报表 PY2薪资输入-----薪资核算（标识收款人、薪资计算、薪资锁定、薪资支付、完成发薪、）-----薪资核算结果、薪资报表、高级报表中心 说明：Westar项目的老项目使用的是PY1版本，新项目（2019年下半年）统一使用Wester-PY2版本。 组织管理 组织管理—信息管理',
+          tag: '培训目录',
+        },
+        {
+          no: 3,
+          text: '培训目录 13 CDP ★ 组织结构列表 简体中文 duke.song 首页 组织名称 显示层级 类别 上级组织 主管企业架构管理 品组织结构图 成本中心 新增组织信息 按模板整理信息后,汇报关系图 输入需要筛选的组织信息 批量上传组织信息组织结构管理 即可对其进行筛选组织管理记录数 (9) Q 组织结构树 自工作地点 选中需要删除的组织信息后可对其进行删除 组织编码 组织名称 显示层级 类别 上级组织 主管成本中心 停用日期 关联职位数 计划编制人数 在职人数 下级组织 所有在职人数 关联考勤点 法人公司 法人公司DRG0001 1 9999-12-31 0 职位管理 ORG0002 上海 2 9999-12-31 0 0 成本中心 ORG0003 北京 2 9999-12-31 0 下载组织信息，默认下载预算管理 ORG0004 人事部 可以查看该组织信息的明细信息99-12-31 1 0 所有组织信息 人事管理 ORG0005 航点 3 上海 9999-12-31 0 0 薪资管理 ORG0006 服务部 3 上海 9999-12-31 0 0 考勤管理 ORG0007 市场部 3 北京 9999-12-31 0 0 组织报表中心 ORG0009 财务部 3 北京 9999-12-31 0 0 高级报表中心每页记录100 基本设置 组织管理—信息管理—新增 14',
+          tag: '培训目录',
+        },
+        {
+          no: 4,
+          text: '培训目录 14 CDP ★ 组织结构 简体中文 duke.song 首页 新增组织单元',
+          tag: '培训目录',
+        },
+        {
+          no: 5,
+          text: '培训目录 品企业架构管理 组织编 组织结构图 带*字段为必填字段 显示层级 汇报关系图 组织名称* 组织结构管理',
+          tag: '培训目录',
+        },
+        {
+          no: 6,
+          text: '培训目录 组织管理 上级组织 在系统中新增第一个组织---根组织 工作地点 法人公司名称 时，该上级组织不填写，新增非根 法人公司 工作地点 组织时则必须填写 职位管理 成本中心 成本中心 主管',
+          tag: '培训目录',
+        },
+      ],
+    },
+  ];
+  const kbIngestStatusLabel = { done: '已完成', pending: '处理中', failed: '失败' };
+  const getKbIngestStatusLabel = (status) => kbIngestStatusLabel[status] ?? status;
+  const kbTaskStepLabel = { done: '解析与切片完成', pending: '解析与切片中', failed: '解析失败' };
+  const kbActiveFiles = selectedKb
+    ? [
+        ...(selectedKb.id === 'cdp-product-kb' ? kbFileList : []),
+        ...(kbImportedByKb[selectedKb.id]?.files ?? []),
+      ]
+    : [];
+  const kbFilteredFiles = kbActiveFiles.filter((file) => {
+    if (kbFileDir !== 'all' && file.dir !== kbFileDir) return false;
+    if (kbIngestFilter !== '全部' && getKbIngestStatusLabel(file.ingestStatus) !== kbIngestFilter) return false;
+    return true;
+  });
+  const kbFilteredTasks = kbActiveFiles.filter(
+    (file) => kbTaskStatusFilter === '全部' || getKbIngestStatusLabel(file.ingestStatus) === kbTaskStatusFilter
+  );
+  const kbSortedFiles = kbFileSort
+    ? [...kbFilteredFiles].sort((a, b) =>
+        kbFileSort === 'asc' ? a.validRange.localeCompare(b.validRange) : b.validRange.localeCompare(a.validRange)
+      )
+    : kbFilteredFiles;
+  const kbKnowledgeItems = [
+    {
+      id: 'kb-k1',
+      title: 'wester基础操作介绍',
+      lines: [
+        'Provide adoptable, reliable and scalable HCM services through integrated software platform',
+        'C-II Wester基础操作介绍',
+        '日期: 2020-3-30',
+      ],
+      scope: '2026-12-01 ~ 2027-04-01',
+      source: '上传文件',
+      status: '在用',
+      file: 'wester基础操作介绍',
+      fileMeta: '1.0 · 第1段',
+      version: '1.0 (1)',
+      chapter: '没有章节',
+      paragraph: '第 1 段',
+      ontology: 'CN',
+      ontologyLabel: '没有打本体标签',
+    },
+    {
+      id: 'kb-k2',
+      title: '培训目录',
+      lines: ['组织管理'],
+      scope: '2026-12-01 ~ 2027-04-01',
+      source: '上传文件',
+      status: '在用',
+      file: 'wester基础操作介绍',
+      fileMeta: '1.0 · 第2段',
+      version: '1.0 (1)',
+      chapter: '没有章节',
+      paragraph: '第 2 段',
+      ontology: 'EDUCATION',
+      ontologyLabel: 'EDUCATION',
+    },
+    {
+      id: 'kb-k3',
+      title: '人事管理',
+      lines: ['员工的入离职管理、员工的信息查看和修改、人事报表'],
+      scope: '',
+      source: '',
+      status: '',
+      file: '',
+      fileMeta: '',
+      version: '',
+      chapter: '',
+      paragraph: '',
+      ontology: 'BJ',
+      ontologyLabel: 'BJ',
+    },
+    {
+      id: 'kb-k4',
+      title: '薪资管理',
+      lines: [
+        'PY1：算薪核算（数据汇总检查、数据准备、薪资计算、薪资锁定、薪资支付、完成发薪）-----薪资明细、银行报盘、历史薪资数据、薪资报表',
+        'PY2薪资输入-----薪资核算（标识收款人、薪资计算、薪资锁定、薪资支付、完成发薪、）-----薪资核算结果、薪资报表、高级报表中心',
+        '说明：Wester1项目的老项目使用的是PY1版本，新项目（2018年下半年）统一使用Wester-PY2版本。',
+      ],
+      scope: '',
+      source: '',
+      status: '',
+      file: '',
+      fileMeta: '',
+      version: '',
+      chapter: '',
+      paragraph: '',
+      ontology: 'REPORT',
+      ontologyLabel: 'REPORT',
+    },
+    {
+      id: 'kb-k5',
+      title: '组织管理',
+      lines: [],
+      scope: '',
+      source: '',
+      status: '',
+      file: '',
+      fileMeta: '',
+      version: '',
+      chapter: '',
+      paragraph: '',
+      ontology: '',
+      ontologyLabel: '没有打本体标签',
+    },
+  ];
+  const kbActiveKnowledgeItems = selectedKb
+    ? [
+        ...(selectedKb.id === 'cdp-product-kb' ? kbKnowledgeItems : []),
+        ...(kbImportedByKb[selectedKb.id]?.knowledge ?? []),
+      ]
+    : [];
+  const kbOntologyFilters = [
+    { key: 'all', label: '全部' },
+    { key: 'AMENDED', label: 'AMENDED' },
+    { key: 'BJ', label: 'BJ' },
+    { key: 'CN', label: 'CN' },
+    { key: 'EDUCATION', label: 'EDUCATION' },
+    { key: 'FIELD', label: 'FIELD' },
+    { key: 'INTEGRATION', label: 'INTEGRATION' },
+    { key: 'REPORT', label: 'REPORT' },
+    { key: 'SH', label: 'SH' },
+    { key: 'TEMPLATE', label: 'TEMPLATE' },
+    { key: 'untagged', label: '未打本体标签' },
+  ].map((item) => ({
+    ...item,
+    count:
+      item.key === 'all'
+        ? kbActiveKnowledgeItems.length
+        : item.key === 'untagged'
+          ? kbActiveKnowledgeItems.filter((entry) => !entry.ontology).length
+          : kbActiveKnowledgeItems.filter((entry) => entry.ontology === item.key).length,
+  }));
+  const kbKnowledgeKeyword = kbKnowledgeSearch.trim().toLowerCase();
+  const filteredKbKnowledgeItems = kbActiveKnowledgeItems.filter((item) => {
+    if (kbStatusFilter !== '全部' && item.status !== kbStatusFilter) return false;
+    if (kbOntologyFilter !== 'all') {
+      if (kbOntologyFilter === 'untagged') {
+        if (item.ontology) return false;
+      } else if (item.ontology !== kbOntologyFilter) {
+        return false;
+      }
+    }
+    if (!kbKnowledgeKeyword) return true;
+    return (
+      item.title.toLowerCase().includes(kbKnowledgeKeyword) ||
+      item.lines.some((line) => line.toLowerCase().includes(kbKnowledgeKeyword)) ||
+      (item.file ?? '').toLowerCase().includes(kbKnowledgeKeyword)
+    );
+  });
+  const kbKeyword = kbSearch.trim().toLowerCase();
+  const filteredKbs = kbKeyword
+    ? knowledgeBases.filter((kb) =>
+        kb.name.toLowerCase().includes(kbKeyword) || kb.subName.toLowerCase().includes(kbKeyword))
+    : knowledgeBases;
+  const KB_PAGE_SIZE = 10;
+  const kbTotalPages = Math.max(1, Math.ceil(filteredKbs.length / KB_PAGE_SIZE));
+  const currentKbPage = Math.min(kbPage, kbTotalPages);
+  const pagedKbs = filteredKbs.slice((currentKbPage - 1) * KB_PAGE_SIZE, currentKbPage * KB_PAGE_SIZE);
+  const ruleFilterConfigs = [
+    {
+      key: 'category',
+      label: '种类',
+      value: ruleCategory,
+      setValue: setRuleCategory,
+      options: ['全部', '算薪', '考勤', '社保', '个税', '校验'],
+    },
+    {
+      key: 'ontology',
+      label: '本体',
+      value: ruleOntology,
+      setValue: setRuleOntology,
+      options: ['全部', 'person', 'employment', 'position', 'department', 'product'],
+    },
+    {
+      key: 'layer',
+      label: '层',
+      value: ruleLayer,
+      setValue: setRuleLayer,
+      options: ['全部', '平台层', '租户层', '服务客户'],
+    },
+  ];
+  const ruleSubFilters = [
+    {
+      key: 'domain',
+      label: '适用法域',
+      value: ruleDomain,
+      setValue: setRuleDomain,
+      options: ['全部', '中国大陆', '中国香港'],
+    },
+    {
+      key: 'region',
+      label: '省市',
+      value: ruleRegion,
+      setValue: setRuleRegion,
+      options: ['全部', '上海', '北京', '广东', '江苏'],
+    },
+    {
+      key: 'customer',
+      label: '服务客户',
+      value: ruleCustomer,
+      setValue: setRuleCustomer,
+      options: ['全部', 'ksf·康师傅'],
+    },
+  ];
+  const ruleTabs = [
+    { key: '全部', count: 0 },
+    { key: '评审中', count: 0 },
+    { key: '生效', count: null },
+    { key: '草稿', count: null },
+    { key: '停用', count: null },
+  ];
+  const ruleColumns = ['规则', '种类', '管哪个本体的哪个属性', '层', '适用法域', '服务客户', '结果', '版本', '状态', '规则负责人'];
+  const ruleHeaderFilters = {
+    种类: { menuId: 'header-category', value: ruleCategory, setValue: setRuleCategory, options: ['全部', '算薪', '考勤', '社保', '个税', '校验'] },
+    层: { menuId: 'header-layer', value: ruleLayer, setValue: setRuleLayer, options: ['全部', '平台层', '租户层', '服务客户'] },
+    状态: { menuId: 'header-status', value: ruleTab, setValue: setRuleTab, options: ['全部', '评审中', '生效', '草稿', '停用'] },
+  };
+  const ruleList = [];
+  const ruleHasActiveFilter =
+    ruleSearch.trim() !== '' ||
+    ruleTab !== '全部' ||
+    [ruleCategory, ruleOntology, ruleLayer, ruleDomain, ruleRegion, ruleCustomer].some(
+      (value) => value !== '全部'
+    );
+  const resetRuleFilters = () => {
+    setRuleCategory('全部');
+    setRuleOntology('全部');
+    setRuleLayer('全部');
+    setRuleDomain('全部');
+    setRuleRegion('全部');
+    setRuleCustomer('全部');
+    setRuleTab('全部');
+    setRuleSearch('');
+  };
+
+  return (
+    <section
+      aria-label="业务大脑"
+      className="panel relative flex min-w-0 flex-1 flex-col gap-4 overflow-hidden rounded-2xl bg-white p-3 sm:p-4"
+    >
+      <header className="relative z-30 flex min-h-10 shrink-0 items-center gap-2 sm:gap-3">
+        <IconButton
+          label={leftOpen ? '收起导航' : '展开导航'}
+          icon={<DesignIcon name="svg_c6313bc0.svg" className={`h-[18px] w-[18px] transition-transform ${leftOpen ? 'rotate-180' : ''}`} />}
+          onClick={onCollapseNav}
+        />
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <h1 className="truncate text-base font-bold leading-6 text-[#333]">{tabMeta.label}</h1>
+          {tabMeta.info && (
+            <span className="group relative flex shrink-0 items-center">
+              <button
+                type="button"
+                aria-label={`${tabMeta.label}说明`}
+                className="flex h-5 w-5 items-center justify-center rounded-full text-[#718096] transition-colors hover:bg-[#F0F5FF] hover:text-[#002FA7]"
+              >
+                <Info className="h-4 w-4" />
+              </button>
+              <span className="pointer-events-none absolute left-0 top-full z-[90] mt-2 w-64 rounded-lg bg-black/[0.88] px-3 py-2 text-xs leading-[18px] text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
+                {tabMeta.info}
+              </span>
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => openRuleImportDrawer(activeBrainTab === 'brain-knowledge' ? 'knowledge' : 'rule')}
+          className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#002FA7] px-4 text-sm text-white transition-colors hover:bg-[#123FB5]"
+        >
+          <Sparkles className="h-4 w-4" />
+          上传文件，AI 解析
+        </button>
+      </header>
+
+      <div className="soft-scrollbar min-h-0 flex-1 overflow-y-auto pb-2">
+        {activeBrainTab === 'brain-ontology' && (
+          <>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex h-9 w-[240px] max-w-full items-center gap-2 rounded-lg bg-[#F8F8F8] px-3 transition-colors focus-within:bg-[#F0F5FF]">
+                  <Search className="h-4 w-4 shrink-0 text-[#718096]" />
+                  <input
+                    type="text"
+                    value={ontologySearch}
+                    onChange={(event) => setOntologySearch(event.target.value)}
+                    placeholder="搜索本体"
+                    className="h-full w-full bg-transparent text-sm text-[#1B2559] placeholder:text-[#718096]/70 focus:outline-none"
+                  />
+                  {ontologySearch && (
+                    <button
+                      type="button"
+                      aria-label="清空搜索"
+                      onClick={() => setOntologySearch('')}
+                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[#718096] transition-colors hover:bg-[#EEF0F5] hover:text-[#1B2559]"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+                <div className="relative flex w-[140px] shrink-0 items-center gap-1 rounded-lg bg-[#F8F8F8] p-1">
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-1 top-1 bottom-1 w-[64px] rounded-md bg-white shadow-[0_1px_2px_rgba(27,37,89,0.08)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                    style={{ transform: ontologyView === 'card' ? 'translateX(68px)' : 'translateX(0)' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setOntologyView('table')}
+                    className={`relative z-10 inline-flex min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-md py-1 text-xs font-medium transition-colors ${
+                      ontologyView === 'table' ? 'text-[#002FA7]' : 'text-[#718096] hover:text-[#002FA7]'
+                    }`}
+                  >
+                    列表
+                    <List className="h-3.5 w-3.5 shrink-0" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOntologyView('card')}
+                    className={`relative z-10 inline-flex min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-md py-1 text-xs font-medium transition-colors ${
+                      ontologyView === 'card' ? 'text-[#002FA7]' : 'text-[#718096] hover:text-[#002FA7]'
+                    }`}
+                  >
+                    卡片
+                    <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
+                  </button>
+                </div>
+              </div>
+              <div className={ontologyView === 'table' ? 'rounded-2xl bg-[#F8F9FA] p-2 sm:p-3' : ''}>
+                {ontologyView === 'table' ? (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[1000px] border-separate border-spacing-y-1.5 text-left">
+                    <thead>
+                      <tr className="text-xs text-[#718096]">
+                        <th className="px-4 py-2 font-normal">本体</th>
+                        <th className="px-3 py-2 font-normal">
+                          <div className="relative inline-block">
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setSourceMenuOpen((v) => !v);
+                              }}
+                              onKeyDown={(event) =>
+                                handleMenuTriggerKeyDown(event, sourceMenuOpen, () => setSourceMenuOpen(false))
+                              }
+                              aria-expanded={sourceMenuOpen}
+                              aria-haspopup="menu"
+                              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-1 transition-colors hover:bg-[#E9EDF7] ${
+                                sourceFilter ? 'bg-[#E9EDF7] font-medium text-[#002FA7]' : ''
+                              }`}
+                            >
+                              来源
+                              <ChevronDown className={`h-3 w-3 transition-transform ${sourceMenuOpen ? 'rotate-180' : ''}`} />
+                            </button>
+                            {sourceMenuOpen && (
+                              <div
+                                role="menu"
+                                onClick={(event) => event.stopPropagation()}
+                                onKeyDown={(event) =>
+                                  handleMenuKeyDown(event, () => setSourceMenuOpen(false), null)
+                                }
+                                className="absolute left-0 top-full z-40 mt-1 w-40 animate-fade-up rounded-xl bg-white p-1 text-xs text-[#41475E] shadow-panel"
+                              >
+                                {['全部来源', ...sourceOptions].map((option) => {
+                                  const value = option === '全部来源' ? null : option;
+                                  const selected = sourceFilter === value;
+                                  return (
+                                    <button
+                                      key={option}
+                                      type="button"
+                                      onClick={() => {
+                                        setSourceFilter(value);
+                                        setSourceMenuOpen(false);
+                                      }}
+                                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[#F4F6FB] ${
+                                        selected ? 'text-[#002FA7]' : ''
+                                      }`}
+                                    >
+                                      {option}
+                                      {selected && <Check className="h-3.5 w-3.5" />}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        </th>
+                        <th className="px-3 py-2 font-normal">组成模块</th>
+                        <th className="px-3 py-2 text-center font-normal">对象（类型）</th>
+                        <th className="px-3 py-2 text-center font-normal">固定取值</th>
+                        <th className="px-3 py-2 font-normal">关联知识库</th>
+                        <th className="px-4 py-2 text-right font-normal">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredOntologyList.length === 0 && (
+                        <tr>
+                          <td colSpan={7} className="rounded-xl bg-white px-4 py-12 text-center text-sm text-[#718096]">
+                            <div className="flex flex-col items-center justify-center gap-2">
+                              <span>{ontologyEmptyMessage}</span>
+                              {ontologyKeyword && (
+                                <button
+                                  type="button"
+                                  onClick={() => setOntologySearch('')}
+                                  className="text-xs font-medium text-[#002FA7] transition-colors hover:text-[#123FB5] hover:underline"
+                                >
+                                  清空搜索
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                      {filteredOntologyList.map((item) => (
+                        <tr
+                          key={item.id}
+                          tabIndex={0}
+                          onClick={() => openOntologyDrawer(item)}
+                          onKeyDown={(event) => {
+                            if (event.target !== event.currentTarget) return;
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              openOntologyDrawer(item);
+                            }
+                          }}
+                          className="group cursor-pointer align-middle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#002FA7]/40"
+                        >
+                          <td className="rounded-l-xl bg-white px-4 py-4 transition-colors group-hover:bg-[#F0F5FF]">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#F0F5FF] text-[#002FA7]">
+                                <Boxes className="h-3.5 w-3.5" />
+                              </span>
+                              <span className="text-sm font-semibold text-[#1B2559] transition-colors group-hover:text-[#002FA7]">{item.name}</span>
+                              {item.code && (
+                                <span className="rounded bg-[#F3F5FA] px-1.5 py-0.5 font-mono text-[11px] leading-[14px] text-[#718096]">{item.code}</span>
+                              )}
+                            </div>
+                            <p className="mt-1 max-w-[360px] text-xs leading-[18px] text-[#718096]">{item.desc}</p>
+                          </td>
+                          <td className="whitespace-nowrap bg-white px-3 py-4 transition-colors group-hover:bg-[#F0F5FF]">
+                            <span className={`inline-flex rounded-md px-2 py-0.5 text-xs ${sourceTagClass[item.source] ?? 'bg-[#F0F5FF] text-[#002FA7]'}`}>
+                              {item.source}
+                            </span>
+                          </td>
+                          <td className="bg-white px-3 py-4 text-sm text-[#41475E] transition-colors group-hover:bg-[#F0F5FF]">{item.modules}</td>
+                          <td className="bg-white px-3 py-4 text-center transition-colors group-hover:bg-[#F0F5FF]">
+                            <span className={`inline-flex min-w-[30px] items-center justify-center rounded-md px-2 py-0.5 text-xs font-medium ${item.objectCount > 0 ? 'bg-[#E4EDFF] text-[#002FA7]' : 'bg-[#F0F2F7] text-[#718096]'}`}>
+                              {item.objectCount}
+                            </span>
+                          </td>
+                          <td className="bg-white px-3 py-4 text-center transition-colors group-hover:bg-[#F0F5FF]">
+                            <span className={`inline-flex min-w-[30px] items-center justify-center rounded-md px-2 py-0.5 text-xs font-medium ${item.fixedCount > 0 ? 'bg-[#E4EDFF] text-[#002FA7]' : 'bg-[#F0F2F7] text-[#718096]'}`}>
+                              {item.fixedCount}
+                            </span>
+                          </td>
+                          <td className="bg-white px-3 py-4 text-sm text-[#718096] transition-colors group-hover:bg-[#F0F5FF]">
+                            {item.knowledge === '—' ? (
+                              <span className="text-[#718096]/60">—</span>
+                            ) : (
+                              <span className="text-[#1B2559]">{item.knowledge}</span>
+                            )}
+                          </td>
+                          <td className="rounded-r-xl bg-white px-4 py-4 text-right transition-colors group-hover:bg-[#F0F5FF]">
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                openOntologyDrawer(item);
+                              }}
+                              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-[#002FA7] transition-colors hover:text-[#123FB5] hover:underline"
+                            >
+                              进入
+                              <ArrowUpRight className="h-3.5 w-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  </div>
+                ) : filteredOntologyList.length === 0 ? (
+                  <div className="rounded-xl bg-white px-4 py-12 text-center text-sm text-[#718096]">
+                    <div className="flex flex-col items-center justify-center gap-2">
+                      <span>{ontologyEmptyMessage}</span>
+                      {ontologyKeyword && (
+                        <button
+                          type="button"
+                          onClick={() => setOntologySearch('')}
+                          className="text-xs font-medium text-[#002FA7] transition-colors hover:text-[#123FB5] hover:underline"
+                        >
+                          清空搜索
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                    {filteredOntologyList.map((item) => (
+                      <div
+                        key={item.id}
+                        tabIndex={0}
+                        onClick={() => openOntologyDrawer(item)}
+                        onKeyDown={(event) => {
+                          if (event.target !== event.currentTarget) return;
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            openOntologyDrawer(item);
+                          }
+                        }}
+                        className="group flex cursor-pointer flex-col rounded-xl border border-[#E9EDF7] bg-white p-4 transition-all hover:border-[#C9D6FF] hover:bg-[#F0F5FF] hover:shadow-[0_2px_8px_rgba(0,47,167,0.06)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#002FA7]/40"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#F0F5FF] text-[#002FA7]">
+                                <Boxes className="h-3.5 w-3.5" />
+                              </span>
+                              <p className="min-w-0 flex-1 truncate text-sm font-semibold text-[#1B2559] transition-colors group-hover:text-[#002FA7]" title={item.name}>{item.name}</p>
+                            </div>
+                            {item.code && (
+                              <span className="mt-1.5 inline-block max-w-full truncate rounded bg-[#F3F5FA] px-1.5 py-0.5 font-mono text-[11px] leading-[14px] text-[#718096]">{item.code}</span>
+                            )}
+                          </div>
+                          <span className={`inline-flex shrink-0 rounded-md px-2 py-0.5 text-xs ${sourceTagClass[item.source] ?? 'bg-[#F0F5FF] text-[#002FA7]'}`}>
+                            {item.source}
+                          </span>
+                        </div>
+                        <p className="mt-3 line-clamp-2 text-xs leading-[18px] text-[#718096]" title={item.desc}>{item.desc}</p>
+                        <div className="mt-3 grid grid-cols-2 divide-x divide-[#EEF0F5] rounded-lg bg-[#F8F9FA]">
+                          <div className="px-3 py-2.5">
+                            <p className="text-[11px] leading-4 text-[#718096]">对象（类型）</p>
+                            <p className={`mt-1 text-base font-semibold leading-6 ${item.objectCount > 0 ? 'text-[#002FA7]' : 'text-[#718096]'}`}>{item.objectCount}</p>
+                          </div>
+                          <div className="px-3 py-2.5">
+                            <p className="text-[11px] leading-4 text-[#718096]">固定取值</p>
+                            <p className={`mt-1 text-base font-semibold leading-6 ${item.fixedCount > 0 ? 'text-[#002FA7]' : 'text-[#718096]'}`}>{item.fixedCount}</p>
+                          </div>
+                        </div>
+                        <div className="mt-3 space-y-1.5 border-t border-[#EEF0F5] pt-3 text-xs leading-[18px]">
+                          <p className="flex items-start gap-2" title={item.modules}>
+                            <span className="w-[60px] shrink-0 text-[#718096]/70">组成模块</span>
+                            <span className="min-w-0 flex-1 truncate text-[#41475E]">{item.modules}</span>
+                          </p>
+                          <p className="flex items-start gap-2" title={item.knowledge}>
+                            <span className="w-[60px] shrink-0 text-[#718096]/70">关联知识库</span>
+                            <span className={`min-w-0 flex-1 truncate ${item.knowledge === '—' ? 'text-[#718096]/60' : 'text-[#1B2559]'}`}>{item.knowledge}</span>
+                          </p>
+                        </div>
+                        <div className="mt-auto flex justify-end pt-4">
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openOntologyDrawer(item);
+                            }}
+                            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-[#002FA7] transition-colors hover:text-[#123FB5] hover:underline"
+                          >
+                            进入
+                            <ArrowUpRight className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {sourceFilter && (
+                  <div className="mt-2 flex items-center justify-between rounded-xl bg-white px-4 py-2.5 text-xs text-[#718096]">
+                    <span>已筛选来源：{sourceFilter}，共 {filteredOntologyList.length} 个</span>
+                    <button
+                      type="button"
+                      onClick={() => setSourceFilter(null)}
+                      className="text-[#002FA7] transition-colors hover:underline"
+                    >
+                      清除筛选
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {selectedOntology && (
+                <div className="fixed inset-0 z-[80] flex justify-end">
+                  <div
+                    aria-hidden="true"
+                    onClick={closeOntologyDrawer}
+                    className={`absolute inset-0 bg-[#1B2559]/20 backdrop-blur-[2px] transition-opacity duration-[220ms] ${drawerClosing ? 'opacity-0' : 'opacity-100'}`}
+                  />
+                  <aside
+                    ref={ontologyDrawerRef}
+                    tabIndex={-1}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={`${selectedOntology.name} 详情`}
+                    onAnimationEnd={(event) => {
+                      if (event.target !== event.currentTarget) return;
+                      if (drawerClosing) {
+                        setSelectedOntology(null);
+                        setDrawerClosing(false);
+                      }
+                    }}
+                    className={`relative z-10 flex h-full w-full max-w-[560px] flex-col overflow-hidden rounded-l-lg bg-white shadow-panel ${
+                      drawerClosing ? 'animate-drawer-out' : 'animate-drawer-in'
+                    }`}
+                  >
+                    <header className="flex shrink-0 items-center gap-2 border-b border-[#E9EDF7] px-5 py-4">
+                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#F0F5FF] text-[#002FA7]">
+                          <Boxes className="h-3.5 w-3.5" />
+                        </span>
+                        <h2 className="truncate text-base font-semibold text-[#1B2559]">{selectedOntology.name}</h2>
+                        {selectedOntology.code && (
+                          <span className="rounded bg-[#F8F8F8] px-1.5 py-0.5 font-mono text-[11px] leading-[14px] text-[#718096]">{selectedOntology.code}</span>
+                        )}
+                        <span className={`inline-flex rounded-md px-2 py-0.5 text-xs ${sourceTagClass[selectedOntology.source] ?? 'bg-[#F0F5FF] text-[#002FA7]'}`}>
+                          {selectedOntology.source}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="关闭"
+                        onClick={closeOntologyDrawer}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#718096] transition-colors hover:bg-[#F4F6FB] hover:text-[#1B2559]"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </header>
+
+                    <div className="soft-scrollbar min-h-0 flex-1 overflow-y-auto p-5">
+                      <p className="text-sm leading-[22px] text-[#718096]" title={selectedOntology.desc}>{selectedOntology.desc}</p>
+                      <div className="mt-4 grid grid-cols-3 gap-3">
+                        <div className="rounded-lg bg-[#F8F8F8] px-4 py-3">
+                          <p className="text-xs text-[#718096]">对象（类型）</p>
+                          <p className="mt-1 text-lg font-semibold text-[#1B2559]">{selectedOntology.objectCount}</p>
+                        </div>
+                        <div className="rounded-lg bg-[#F8F8F8] px-4 py-3">
+                          <p className="text-xs text-[#718096]">固定取值</p>
+                          <p className="mt-1 text-lg font-semibold text-[#1B2559]">{selectedOntology.fixedCount}</p>
+                        </div>
+                        <div className="rounded-lg bg-[#F8F8F8] px-4 py-3">
+                          <p className="text-xs text-[#718096]">关联知识库</p>
+                          <p className="mt-1 truncate text-sm font-medium leading-[26px] text-[#1B2559]">{selectedOntology.knowledge}</p>
+                        </div>
+                      </div>
+                      <p className="mt-4 text-xs text-[#718096]/80">组成模块：{selectedOntology.modules}</p>
+
+                      <div className="mt-5 rounded-xl border border-[#E9EDF7] bg-white p-4">
+                        <div className="mb-3 flex items-center justify-between">
+                          <h3 className="text-sm font-semibold text-[#1B2559]">对象（类型）</h3>
+                          <span className="rounded-full bg-[#002FA7]/10 px-2 py-0.5 text-xs text-[#002FA7]">{selectedOntology.objectCount}</span>
+                        </div>
+                        {selectedOntology.objects.length ? (
+                          <div className="flex flex-wrap gap-2">
+                            {selectedOntology.objects.map((item) => (
+                              <span key={item} className="rounded-lg bg-[#F8F8F8] px-3 py-1.5 text-sm text-[#333333]">
+                                {item}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="py-8 text-center text-sm text-[#718096]">暂无对象</p>
+                        )}
+                      </div>
+
+                      <div className="mt-4 rounded-xl border border-[#E9EDF7] bg-white p-4">
+                        <div className="mb-3 flex items-center justify-between">
+                          <h3 className="text-sm font-semibold text-[#1B2559]">固定取值</h3>
+                          <span className="rounded-full bg-[#002FA7]/10 px-2 py-0.5 text-xs text-[#002FA7]">{selectedOntology.fixedCount}</span>
+                        </div>
+                        {selectedOntology.fixedValues.length ? (
+                          <div className="flex flex-col gap-1.5">
+                            {selectedOntology.fixedValues.map((item) => (
+                              <div key={item} className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-[#333333]">
+                                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#002FA7]/60" />
+                                {item}
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="py-8 text-center text-sm text-[#718096]">暂无固定取值</p>
+                        )}
+                      </div>
+                    </div>
+                  </aside>
+                </div>
+              )}
+            </>
+        )}
+
+        {activeBrainTab === 'brain-knowledge' && (
+          <>
+            <div className="mb-4 flex flex-wrap items-center gap-2 sm:gap-3">
+              <div className="flex h-9 w-[240px] max-w-full items-center gap-2 rounded-lg bg-[#F8F8F8] px-3 transition-colors focus-within:bg-[#F0F5FF]">
+                <Search className="h-4 w-4 shrink-0 text-[#718096]" />
+                <input
+                  type="text"
+                  value={kbSearch}
+                  onChange={(event) => {
+                    setKbSearch(event.target.value);
+                    setKbPage(1);
+                  }}
+                  placeholder="按库名搜索"
+                  className="h-full w-full bg-transparent text-sm text-[#1B2559] placeholder:text-[#718096]/70 focus:outline-none"
+                />
+                {kbSearch && (
+                  <button
+                    type="button"
+                    aria-label="清空搜索"
+                    onClick={() => {
+                      setKbSearch('');
+                      setKbPage(1);
+                    }}
+                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[#718096] transition-colors hover:bg-[#EEF0F5] hover:text-[#1B2559]"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={openKbCreateDrawer}
+                className="ml-auto flex h-9 items-center gap-1 rounded-lg bg-[#F0F5FF] px-4 text-sm text-[#002FA7] transition-colors hover:bg-[#E4EDFF]"
+              >
+                <Plus className="h-4 w-4" />
+                新建知识库
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-[#F8F9FA] p-2 sm:p-3">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[860px] border-separate border-spacing-y-1.5 text-left">
+                  <thead>
+                    <tr className="text-xs text-[#718096]">
+                      <th className="px-4 py-2 font-normal">库名</th>
+                      <th className="px-3 py-2 font-normal">本体空间</th>
+                      <th className="px-3 py-2 font-normal">负责人</th>
+                      <th className="px-3 py-2 text-center font-normal">在用文档</th>
+                      <th className="px-3 py-2 text-center font-normal">待审核</th>
+                      <th className="px-3 py-2 font-normal">我的角色</th>
+                      <th className="px-4 py-2 text-right font-normal">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pagedKbs.length === 0 && (
+                      <tr>
+                        <td colSpan={7} className="rounded-xl bg-white px-4 py-12 text-center text-sm text-[#718096]">
+                          <div className="flex flex-col items-center justify-center gap-2">
+                            <span>{kbSearch ? '没有匹配的知识库' : '暂无知识库'}</span>
+                            {kbSearch && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setKbSearch('');
+                                  setKbPage(1);
+                                }}
+                                className="text-xs font-medium text-[#002FA7] transition-colors hover:text-[#123FB5] hover:underline"
+                              >
+                                清空搜索
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                    {pagedKbs.map((kb) => (
+                      <tr
+                        key={kb.id}
+                        tabIndex={0}
+                        onClick={() => openKbDrawer(kb)}
+                        onKeyDown={(event) => {
+                          if (event.target !== event.currentTarget) return;
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            openKbDrawer(kb);
+                          }
+                        }}
+                        className="group cursor-pointer align-middle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#002FA7]/40"
+                      >
+                        <td className="rounded-l-xl bg-white px-4 py-4 transition-colors group-hover:bg-[#F0F5FF]">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#F0F5FF] text-[#002FA7]">
+                              <Database className="h-3.5 w-3.5" />
+                            </span>
+                            <p className="text-sm font-semibold text-[#1B2559] transition-colors group-hover:text-[#002FA7]" title={kb.name}>{kb.name}</p>
+                            {kbHighlightId === kb.id && (
+                              <span className="rounded bg-[#E4EDFF] px-1.5 py-0.5 text-[11px] leading-[14px] text-[#002FA7]">刚刚创建</span>
+                            )}
+                          </div>
+                          <p className="mt-1 text-xs text-[#718096]">{kb.subName}</p>
+                        </td>
+                        <td className="bg-white px-3 py-4 text-sm text-[#41475E] transition-colors group-hover:bg-[#F0F5FF]">{kb.ontology}</td>
+                        <td className="bg-white px-3 py-4 text-sm text-[#41475E] transition-colors group-hover:bg-[#F0F5FF]">{kbMetaMap[kb.id]?.ownerChip?.account ?? kb.owner}</td>
+                        <td className="bg-white px-3 py-4 text-center transition-colors group-hover:bg-[#F0F5FF]">
+                          <span className={`inline-flex min-w-[30px] items-center justify-center rounded-md px-2 py-0.5 text-xs font-medium ${kb.docCount + (kbImportedByKb[kb.id]?.files?.length ?? 0) > 0 ? 'bg-[#E4EDFF] text-[#002FA7]' : 'bg-[#F0F2F7] text-[#718096]'}`}>
+                            {kb.docCount + (kbImportedByKb[kb.id]?.files?.length ?? 0)}
+                          </span>
+                        </td>
+                        <td className="bg-white px-3 py-4 text-center transition-colors group-hover:bg-[#F0F5FF]">
+                          <span className={`inline-flex min-w-[30px] items-center justify-center rounded-md px-2 py-0.5 text-xs font-medium ${kb.pendingCount > 0 ? 'bg-[#FFF3E0] text-[#C77700]' : 'bg-[#F0F2F7] text-[#718096]'}`}>
+                            {kb.pendingCount}
+                          </span>
+                        </td>
+                        <td className="bg-white px-3 py-4 text-sm text-[#41475E] transition-colors group-hover:bg-[#F0F5FF]">{kb.roles}</td>
+                        <td className="rounded-r-xl bg-white px-4 py-4 text-right transition-colors group-hover:bg-[#F0F5FF]">
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openKbDrawer(kb);
+                            }}
+                            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-[#002FA7] transition-colors hover:text-[#123FB5] hover:underline"
+                          >
+                            进入
+                            <ArrowUpRight className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-2 py-2 text-xs text-[#718096]">
+                <span>共 {filteredKbs.length} 条</span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={currentKbPage <= 1}
+                    onClick={() => setKbPage((page) => Math.max(1, page - 1))}
+                    className={`rounded-lg px-2.5 py-1.5 transition-colors ${
+                      currentKbPage <= 1
+                        ? 'cursor-not-allowed text-[#718096]/40'
+                        : 'hover:bg-[#F0F5FF] hover:text-[#002FA7]'
+                    }`}
+                  >
+                    上一页
+                  </button>
+                  {Array.from({ length: kbTotalPages }, (_, index) => index + 1).map((page) => (
+                    <button
+                      key={page}
+                      type="button"
+                      onClick={() => setKbPage(page)}
+                      className={`flex h-7 w-7 items-center justify-center rounded-lg text-xs transition-colors ${
+                        currentKbPage === page
+                          ? 'bg-[#E4EDFF] font-medium text-[#002FA7]'
+                          : 'hover:bg-[#F0F5FF] hover:text-[#002FA7]'
+                      }`}
+                    >
+                      {page}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    disabled={currentKbPage >= kbTotalPages}
+                    onClick={() => setKbPage((page) => Math.min(kbTotalPages, page + 1))}
+                    className={`rounded-lg px-2.5 py-1.5 transition-colors ${
+                      currentKbPage >= kbTotalPages
+                        ? 'cursor-not-allowed text-[#718096]/40'
+                        : 'hover:bg-[#F0F5FF] hover:text-[#002FA7]'
+                    }`}
+                  >
+                    下一页
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {selectedKb && (
+              <>
+              <div className="fixed inset-0 z-[80] flex justify-end">
+                <div
+                  aria-hidden="true"
+                  onClick={closeKbDrawer}
+                  className={`absolute inset-0 bg-[#1B2559]/20 backdrop-blur-[2px] transition-opacity duration-[220ms] ${kbDrawerClosing ? 'opacity-0' : 'opacity-100'}`}
+                />
+                <aside
+                  ref={kbDrawerRef}
+                  tabIndex={-1}
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={`${selectedKb.name} 详情`}
+                  onAnimationEnd={(event) => {
+                    if (event.target !== event.currentTarget) return;
+                    if (kbDrawerClosing) {
+                      setSelectedKb(null);
+                      setKbDrawerClosing(false);
+                    }
+                  }}
+                  className={`relative z-10 flex h-full w-[80vw] max-w-none flex-col overflow-hidden rounded-l-lg bg-white shadow-panel ${
+                    kbDrawerClosing ? 'animate-drawer-out' : 'animate-drawer-in'
+                  }`}
+                >
+                  <header className="flex shrink-0 items-center gap-3 border-b border-[#E9EDF7] px-5 py-4">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#F0F5FF] text-[#002FA7]">
+                          <Database className="h-3.5 w-3.5" />
+                        </span>
+                        <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-[#1B2559]" title={selectedKb.name}>{selectedKb.name}</h2>
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-[#718096]">我的角色：{selectedKb.roles}</p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="关闭"
+                      onClick={closeKbDrawer}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#718096] transition-colors hover:bg-[#F4F6FB] hover:text-[#1B2559]"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </header>
+
+                  <div className="flex shrink-0 items-center gap-5 border-b border-[#E9EDF7] px-5">
+                    {[
+                      { key: 'knowledge', label: '知识' },
+                      { key: 'files', label: '原文件', count: kbActiveFiles.length },
+                      { key: 'pending', label: '待审核', count: selectedKb.pendingCount },
+                      { key: 'eval', label: '测评库' },
+                      { key: 'settings', label: '设置' },
+                    ].map((tab) => (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        onClick={() => switchKbDrawerTab(tab.key)}
+                        className={`relative flex items-center gap-1.5 py-3 text-sm transition-colors ${
+                          kbDrawerTab === tab.key
+                            ? 'font-medium text-[#002FA7]'
+                            : 'text-[#41475E] hover:text-[#002FA7]'
+                        }`}
+                      >
+                        {tab.label}
+                        {tab.count !== undefined && (
+                          <span
+                            className={`rounded-full px-1.5 py-px text-xs ${
+                              kbDrawerTab === tab.key
+                                ? 'bg-[#E4EDFF] text-[#002FA7]'
+                                : 'bg-[#F0F2F7] text-[#718096]'
+                            }`}
+                          >
+                            {tab.count}
+                          </span>
+                        )}
+                        {kbDrawerTab === tab.key && (
+                          <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[#002FA7]" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="soft-scrollbar min-h-0 flex-1 overflow-y-auto bg-white p-4 [scrollbar-gutter:stable]">
+                    {kbDrawerTab === 'knowledge' && (
+                      <div className="flex min-h-full flex-col overflow-hidden rounded-xl bg-white">
+                        <div className="flex h-14 shrink-0 items-end gap-5 border-b border-[#EEF0F5] px-4 pt-3">
+                          {[
+                            { key: 'list', label: '列表' },
+                            { key: 'graph', label: '本体关联图' },
+                          ].map((view) => (
+                            <button
+                              key={view.key}
+                              type="button"
+                              onClick={() => setKbKnowledgeView(view.key)}
+                              className={`relative pb-2.5 text-sm font-medium transition-colors ${
+                                kbKnowledgeView === view.key
+                                  ? 'text-[#002FA7]'
+                                  : 'text-[#41475E] hover:text-[#002FA7]'
+                              }`}
+                            >
+                              {view.label}
+                              {kbKnowledgeView === view.key && (
+                                <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[#002FA7]" />
+                              )}
+                            </button>
+                          ))}
+                          {kbKnowledgeView === 'list' && (
+                            <div className="ml-auto mb-2 flex items-center gap-2">
+                              {kbKnowledgeSearch && (
+                                <span className="whitespace-nowrap text-xs text-[#718096]">
+                                  共 {filteredKbKnowledgeItems.length} 条
+                                </span>
+                              )}
+                              <div className="flex h-8 w-[200px] items-center gap-2 rounded-lg bg-[#F8F8F8] px-2.5 transition-colors focus-within:bg-[#F0F5FF]">
+                                <Search className="h-3.5 w-3.5 shrink-0 text-[#718096]" />
+                                <input
+                                  type="text"
+                                  value={kbKnowledgeSearch}
+                                  onChange={(event) => setKbKnowledgeSearch(event.target.value)}
+                                  placeholder="搜索知识"
+                                  className="h-full w-full bg-transparent text-xs text-[#1B2559] placeholder:text-[#718096]/70 focus:outline-none"
+                                />
+                                {kbKnowledgeSearch && (
+                                  <button
+                                    type="button"
+                                    aria-label="清空搜索"
+                                    onClick={() => setKbKnowledgeSearch('')}
+                                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[#718096] transition-colors hover:bg-[#EEF0F5] hover:text-[#1B2559]"
+                                  >
+                                    <X className="h-3 w-3" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        {kbKnowledgeView === 'list' ? (
+                          <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+                            <div className="w-full shrink-0 border-b border-[#EEF0F5] p-2 md:w-[188px] md:border-b-0 md:border-r">
+                              <p className="px-2 py-1.5 text-xs text-[#718096]">本体</p>
+                              <div className="flex flex-wrap gap-1 md:flex-col md:flex-nowrap md:gap-0.5">
+                                {kbOntologyFilters.map((item) => {
+                                  const active = kbOntologyFilter === item.key;
+                                  return (
+                                    <button
+                                      key={item.key}
+                                      type="button"
+                                      onClick={() => setKbOntologyFilter(item.key)}
+                                      className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors ${
+                                        active
+                                          ? 'bg-[#E4EDFF] font-medium text-[#002FA7]'
+                                          : 'text-[#41475E] hover:bg-[#F4F6FB]'
+                                      }`}
+                                    >
+                                      <span className="truncate">{item.label}</span>
+                                      <span
+                                        className={`shrink-0 rounded-full px-1.5 py-px text-[11px] ${
+                                          active
+                                            ? 'bg-white/70 text-[#002FA7]'
+                                            : 'bg-[#F0F2F7] text-[#718096]'
+                                        }`}
+                                      >
+                                        {item.count}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            <div className="min-w-0 flex-1 p-2">
+                              <div className="overflow-x-auto rounded-xl bg-[#F8F9FA] p-2">
+                                <table className="w-full min-w-[820px] border-separate border-spacing-y-1.5 text-left">
+                                  <thead>
+                                    <tr className="text-xs text-[#718096]">
+                                      <th className="px-4 py-2 font-normal">知识</th>
+                                      <th className="whitespace-nowrap px-3 py-2 font-normal">适用范围</th>
+                                      <th className="whitespace-nowrap px-3 py-2 font-normal">来源 / 类型</th>
+                                      <th className="whitespace-nowrap px-3 py-2 font-normal">
+                                        <RuleHeaderFilter
+                                          label="状态"
+                                          value={kbStatusFilter}
+                                          options={['全部', '在用', '草稿', '停用']}
+                                          onChange={setKbStatusFilter}
+                                          menuId="kb-header-status"
+                                          openMenu={ruleMenuOpen}
+                                          setOpenMenu={setRuleMenuOpen}
+                                        />
+                                      </th>
+                                      <th className="whitespace-nowrap px-3 py-2 font-normal">原文件</th>
+                                      <th className="px-4 py-2 text-right font-normal">操作</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {filteredKbKnowledgeItems.length === 0 && (
+                                      <tr>
+                                        <td colSpan={6} className="rounded-xl bg-white px-4 py-14">
+                                          <div className="flex flex-col items-center justify-center gap-2 text-sm text-[#718096]">
+                                            <Inbox className="h-8 w-8 text-[#718096]/70" />
+                                            <span>{kbKnowledgeKeyword ? '没有匹配的知识。' : '该知识库下暂无知识'}</span>
+                                            {kbKnowledgeKeyword ? (
+                                              <button
+                                                type="button"
+                                                onClick={() => setKbKnowledgeSearch('')}
+                                                className="text-xs font-medium text-[#002FA7] transition-colors hover:text-[#123FB5] hover:underline"
+                                              >
+                                                清空搜索
+                                              </button>
+                                            ) : (
+                                              <span className="text-xs text-[#718096]/80">
+                                                请前往
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setKbDrawerTab('files')}
+                                                  className="mx-1 font-medium text-[#002FA7] transition-colors hover:text-[#123FB5] hover:underline"
+                                                >
+                                                  原文件
+                                                </button>
+                                                页上传文件，解析并审核后的知识会显示在这里
+                                              </span>
+                                            )}
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    )}
+                                    {filteredKbKnowledgeItems.map((item) => (
+                                      <tr key={item.id} className="group align-top">
+                                        <td className="rounded-l-xl bg-white px-4 py-3.5 transition-colors group-hover:bg-[#F0F5FF]">
+                                          <p className="text-sm font-semibold text-[#1B2559]" title={item.title}>{item.title}</p>
+                                          {item.lines.length > 0 && (
+                                            <div className="mt-1 space-y-0.5 text-xs leading-[18px] text-[#718096]">
+                                              {item.lines.map((line) => (
+                                                <p key={line}>{line}</p>
+                                              ))}
+                                            </div>
+                                          )}
+                                        </td>
+                                        <td className="whitespace-nowrap bg-white px-3 py-3.5 text-xs text-[#41475E] transition-colors group-hover:bg-[#F0F5FF]">
+                                          {item.scope || <span className="text-[#718096]/60">—</span>}
+                                        </td>
+                                        <td className="whitespace-nowrap bg-white px-3 py-3.5 text-xs text-[#41475E] transition-colors group-hover:bg-[#F0F5FF]">
+                                          {item.source || <span className="text-[#718096]/60">—</span>}
+                                        </td>
+                                        <td className="whitespace-nowrap bg-white px-3 py-3.5 text-xs transition-colors group-hover:bg-[#F0F5FF]">
+                                          {item.status ? (
+                                            <span className="inline-flex rounded-md bg-[#EAF8EF] px-2 py-0.5 text-xs text-[#1E9E5A]">{item.status}</span>
+                                          ) : (
+                                            <span className="text-[#718096]/60">—</span>
+                                          )}
+                                        </td>
+                                        <td className="whitespace-nowrap bg-white px-3 py-3.5 transition-colors group-hover:bg-[#F0F5FF]">
+                                          {item.file ? (
+                                            <>
+                                              <p className="text-sm text-[#1B2559]">{item.file}</p>
+                                              <p className="mt-0.5 text-xs text-[#718096]">{item.fileMeta}</p>
+                                            </>
+                                          ) : (
+                                            <span className="text-xs text-[#718096]/60">—</span>
+                                          )}
+                                        </td>
+                                        <td className="rounded-r-xl bg-white px-4 py-3.5 text-right transition-colors group-hover:bg-[#F0F5FF]">
+                                          {item.file ? (
+                                            <button
+                                              type="button"
+                                              onClick={() => openKbItemDrawer(item)}
+                                              className="inline-flex shrink-0 items-center whitespace-nowrap text-xs font-medium text-[#002FA7] transition-colors hover:text-[#123FB5] hover:underline"
+                                            >
+                                              查看
+                                            </button>
+                                          ) : null}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex flex-1 flex-col items-center justify-center gap-5 p-8">
+                            <div className="rounded-xl bg-[#002FA7] px-4 py-2 text-sm font-medium text-white">{selectedKb?.name}</div>
+                            <div className="flex flex-wrap items-center justify-center gap-2">
+                              {kbOntologyFilters
+                                .filter((item) => item.key !== 'all' && item.key !== 'untagged')
+                                .map((item) => (
+                                  <button
+                                    key={item.key}
+                                    type="button"
+                                    onClick={() => {
+                                      setKbOntologyFilter(item.key);
+                                      setKbKnowledgeView('list');
+                                    }}
+                                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#F8F9FA] px-3 py-1.5 text-xs text-[#41475E] transition-colors hover:bg-[#E4EDFF] hover:text-[#002FA7]"
+                                  >
+                                    {item.label}
+                                    <span className="rounded-full bg-white px-1.5 py-px text-[11px] text-[#718096]">{item.count}</span>
+                                  </button>
+                                ))}
+                            </div>
+                            <p className="text-xs text-[#718096]">点击本体标签可回到列表查看对应知识</p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {kbDrawerTab === 'files' && (
+                      <div className="flex flex-col gap-4">
+                        <div className="rounded-xl bg-white p-5">
+                          <div className="flex items-center justify-between gap-3 border-b border-[#EEF0F5] pb-3">
+                            <h3 className="text-sm font-semibold text-[#1B2559]">文件</h3>
+                            <button
+                              type="button"
+                              onClick={() => showToast?.('上传文件（演示）')}
+                              className="flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#002FA7] px-4 text-sm text-white transition-colors hover:bg-[#123FB5]"
+                            >
+                              <Upload className="h-4 w-4" />
+                              上传文件
+                            </button>
+                          </div>
+                          <div className="mt-4 flex flex-col gap-4 lg:flex-row">
+                            <div className="w-full shrink-0 lg:w-[160px]">
+                              <p className="px-2 py-1 text-xs text-[#718096]">目录</p>
+                              <div className="flex flex-wrap gap-1 lg:flex-col lg:flex-nowrap lg:gap-0.5">
+                                {[
+                                  { key: 'all', label: '全部', count: kbActiveFiles.length },
+                                  { key: 'none', label: '没有目录', count: kbActiveFiles.filter((file) => file.dir === 'none').length },
+                                ].map((item) => {
+                                  const active = kbFileDir === item.key;
+                                  return (
+                                    <button
+                                      key={item.key}
+                                      type="button"
+                                      onClick={() => setKbFileDir(item.key)}
+                                      className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors ${
+                                        active
+                                          ? 'bg-[#E4EDFF] font-medium text-[#002FA7]'
+                                          : 'text-[#41475E] hover:bg-[#F4F6FB]'
+                                      }`}
+                                    >
+                                      <span className="truncate">{item.label}</span>
+                                      <span
+                                        className={`shrink-0 rounded-full px-1.5 py-px text-[11px] ${
+                                          active ? 'bg-white/70 text-[#002FA7]' : 'bg-[#F0F2F7] text-[#718096]'
+                                        }`}
+                                      >
+                                        {item.count}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            <div className="min-w-0 flex-1">
+                              <div className="rounded-xl bg-[#F8F9FA] p-2">
+                                <div className="overflow-x-auto">
+                                <table className="w-full min-w-[920px] border-separate border-spacing-y-1.5 text-left">
+                                  <thead>
+                                    <tr className="text-xs text-[#718096]">
+                                      <th className="px-4 py-2 font-normal">标题</th>
+                                      <th className="whitespace-nowrap px-3 py-2 font-normal">版本</th>
+                                      <th className="whitespace-nowrap px-3 py-2 font-normal">归属层</th>
+                                      <th className="whitespace-nowrap px-3 py-2 font-normal">修订</th>
+                                      <th className="whitespace-nowrap px-3 py-2 font-normal">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setKbFileSort((current) =>
+                                              current === 'asc' ? 'desc' : current === 'desc' ? null : 'asc'
+                                            )
+                                          }
+                                          className={`-ml-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-1 transition-colors hover:bg-[#E9EDF7] ${
+                                            kbFileSort ? 'bg-[#E9EDF7] font-medium text-[#002FA7]' : ''
+                                          }`}
+                                        >
+                                          有效期
+                                          {kbFileSort === 'asc' ? (
+                                            <ArrowUp className="h-3 w-3" />
+                                          ) : kbFileSort === 'desc' ? (
+                                            <ArrowDown className="h-3 w-3" />
+                                          ) : (
+                                            <ArrowUpDown className="h-3 w-3 text-[#718096]" />
+                                          )}
+                                        </button>
+                                      </th>
+                                      <th className="whitespace-nowrap px-3 py-2 font-normal">上传人</th>
+                                      <th className="whitespace-nowrap px-3 py-2 font-normal">切出</th>
+                                      <th className="whitespace-nowrap px-3 py-2 font-normal">
+                                        <RuleHeaderFilter
+                                          label="入库状态"
+                                          value={kbIngestFilter}
+                                          options={['全部', '已完成', '处理中', '失败']}
+                                          onChange={setKbIngestFilter}
+                                          menuId="kb-file-ingest-status"
+                                          openMenu={ruleMenuOpen}
+                                          setOpenMenu={setRuleMenuOpen}
+                                        />
+                                      </th>
+                                      <th className="px-4 py-2 text-right font-normal">操作</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {kbFilteredFiles.length === 0 && (
+                                      <tr>
+                                        <td colSpan={9} className="rounded-xl bg-white px-4 py-12">
+                                          <div className="flex flex-col items-center justify-center gap-2 text-sm text-[#718096]">
+                                            <Inbox className="h-8 w-8 text-[#718096]/70" />
+                                            该目录下暂无文件
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    )}
+                                    {kbSortedFiles.map((file) => (
+                                      <tr key={file.id} className="group align-middle">
+                                        <td className="rounded-l-xl bg-white px-4 py-3.5 transition-colors group-hover:bg-[#F0F5FF]">
+                                          <p className="text-sm font-semibold text-[#1B2559]" title={file.title}>{file.title}</p>
+                                          <p className="mt-0.5 text-xs text-[#718096]">{file.id}</p>
+                                        </td>
+                                        <td className="whitespace-nowrap bg-white px-3 py-3.5 text-sm text-[#41475E] transition-colors group-hover:bg-[#F0F5FF]">
+                                          {file.version}
+                                        </td>
+                                        <td className="whitespace-nowrap bg-white px-3 py-3.5 transition-colors group-hover:bg-[#F0F5FF]">
+                                          <span className="inline-flex rounded-md bg-[#E4EDFF] px-2 py-0.5 text-xs text-[#002FA7]">
+                                            {file.layer}
+                                          </span>
+                                        </td>
+                                        <td className="whitespace-nowrap bg-white px-3 py-3.5 text-sm text-[#41475E] transition-colors group-hover:bg-[#F0F5FF]">
+                                          {file.revision}
+                                        </td>
+                                        <td className="whitespace-nowrap bg-white px-3 py-3.5 text-sm text-[#41475E] transition-colors group-hover:bg-[#F0F5FF]">
+                                          {file.validRange}
+                                        </td>
+                                        <td className="whitespace-nowrap bg-white px-3 py-3.5 text-sm text-[#41475E] transition-colors group-hover:bg-[#F0F5FF]">
+                                          {file.uploader}
+                                        </td>
+                                        <td className="whitespace-nowrap bg-white px-3 py-3.5 text-sm text-[#41475E] transition-colors group-hover:bg-[#F0F5FF]">
+                                          {file.chunkCount} 条
+                                        </td>
+                                        <td className="whitespace-nowrap bg-white px-3 py-3.5 transition-colors group-hover:bg-[#F0F5FF]">
+                                          <span className="inline-flex rounded-md bg-[#EAF8EF] px-2 py-0.5 text-xs text-[#1E9E5A]">
+                                            {getKbIngestStatusLabel(file.ingestStatus)}
+                                          </span>
+                                        </td>
+                                        <td className="rounded-r-xl bg-white px-4 py-3.5 text-right transition-colors group-hover:bg-[#F0F5FF]">
+                                          <button
+                                            type="button"
+                                            onClick={() => openKbFileDrawer(file)}
+                                            className="inline-flex shrink-0 items-center whitespace-nowrap text-xs font-medium text-[#002FA7] transition-colors hover:text-[#123FB5] hover:underline"
+                                          >
+                                            查看
+                                          </button>
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                                </div>
+                                <div className="mt-1 flex items-center justify-between gap-2 px-2 py-2 text-xs text-[#718096]">
+                                <span>共 {kbFilteredFiles.length} 条</span>
+                                <div className="flex items-center gap-1.5">
+                                  <button type="button" disabled className="cursor-not-allowed rounded-lg px-2.5 py-1.5 text-[#718096]/40">
+                                    上一页
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#E4EDFF] text-xs font-medium text-[#002FA7]"
+                                  >
+                                    1
+                                  </button>
+                                  <button type="button" disabled className="cursor-not-allowed rounded-lg px-2.5 py-1.5 text-[#718096]/40">
+                                    下一页
+                                  </button>
+                                </div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl bg-white p-5">
+                          <h3 className="border-b border-[#EEF0F5] pb-3 text-sm font-semibold text-[#1B2559]">入库任务</h3>
+                          <div className="mt-4">
+                            <div className="rounded-xl bg-[#F8F9FA] p-2">
+                              <div className="overflow-x-auto">
+                              <table className="w-full min-w-[760px] border-separate border-spacing-y-1.5 text-left">
+                                <thead>
+                                  <tr className="text-xs text-[#718096]">
+                                    <th className="px-4 py-2 font-normal">文档</th>
+                                    <th className="whitespace-nowrap px-3 py-2 font-normal">修订</th>
+                                    <th className="whitespace-nowrap px-3 py-2 font-normal">
+                                      <RuleHeaderFilter
+                                        label="状态"
+                                        value={kbTaskStatusFilter}
+                                        options={['全部', '已完成', '处理中', '失败']}
+                                        onChange={setKbTaskStatusFilter}
+                                        menuId="kb-task-status"
+                                        openMenu={ruleMenuOpen}
+                                        setOpenMenu={setRuleMenuOpen}
+                                      />
+                                    </th>
+                                    <th className="whitespace-nowrap px-3 py-2 font-normal">步骤</th>
+                                    <th className="whitespace-nowrap px-3 py-2 font-normal">尝试次数</th>
+                                    <th className="px-4 py-2 font-normal">失败原因与告警</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {kbFilteredTasks.length === 0 && (
+                                    <tr>
+                                      <td colSpan={6} className="rounded-xl bg-white px-4 py-12">
+                                        <div className="flex flex-col items-center justify-center gap-2 text-sm text-[#718096]">
+                                          <Inbox className="h-8 w-8 text-[#718096]/70" />
+                                          没有符合条件的入库任务
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  )}
+                                  {kbFilteredTasks.map((file) => (
+                                    <tr key={file.id} className="group align-middle">
+                                      <td className="rounded-l-xl bg-white px-4 py-3.5 text-sm text-[#41475E] transition-colors group-hover:bg-[#F0F5FF]">
+                                        {file.id}
+                                      </td>
+                                      <td className="whitespace-nowrap bg-white px-3 py-3.5 text-sm text-[#41475E] transition-colors group-hover:bg-[#F0F5FF]">
+                                        {file.revision}
+                                      </td>
+                                      <td className="whitespace-nowrap bg-white px-3 py-3.5 transition-colors group-hover:bg-[#F0F5FF]">
+                                        <span className="inline-flex rounded-md bg-[#EAF8EF] px-2 py-0.5 text-xs text-[#1E9E5A]">
+                                          {getKbIngestStatusLabel(file.ingestStatus)}
+                                        </span>
+                                      </td>
+                                      <td className="whitespace-nowrap bg-white px-3 py-3.5 text-sm text-[#41475E] transition-colors group-hover:bg-[#F0F5FF]">
+                                        {kbTaskStepLabel[file.ingestStatus] ?? '—'}
+                                      </td>
+                                      <td className="whitespace-nowrap bg-white px-3 py-3.5 text-sm text-[#41475E] transition-colors group-hover:bg-[#F0F5FF]">
+                                        1
+                                      </td>
+                                      <td className="rounded-r-xl bg-white px-4 py-3.5 text-sm text-[#718096] transition-colors group-hover:bg-[#F0F5FF]">
+                                        …
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                              </div>
+                              <div className="mt-1 flex items-center justify-between gap-2 px-2 py-2 text-xs text-[#718096]">
+                              <span>共 {kbFilteredTasks.length} 条</span>
+                              <div className="flex items-center gap-1.5">
+                                <button type="button" disabled className="cursor-not-allowed rounded-lg px-2.5 py-1.5 text-[#718096]/40">
+                                  上一页
+                                </button>
+                                <button
+                                  type="button"
+                                  className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#E4EDFF] text-xs font-medium text-[#002FA7]"
+                                >
+                                  1
+                                </button>
+                                <button type="button" disabled className="cursor-not-allowed rounded-lg px-2.5 py-1.5 text-[#718096]/40">
+                                  下一页
+                                </button>
+                              </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {kbDrawerTab === 'pending' && (
+                      <div className="rounded-xl bg-white p-4">
+                        <div className="mb-3 flex items-center justify-between">
+                          <h3 className="text-sm font-semibold text-[#1B2559]">待审核</h3>
+                          <span className="rounded-full bg-[#002FA7]/10 px-2 py-0.5 text-xs text-[#002FA7]">{selectedKb.pendingCount}</span>
+                        </div>
+                        {selectedKb.pending.length ? (
+                          <div className="flex flex-col gap-1.5">
+                            {selectedKb.pending.map((item) => (
+                              <div key={item} className="rounded-lg px-2.5 py-2 text-sm text-[#333333]">{item}</div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="flex flex-col items-center justify-center gap-2 py-12 text-sm text-[#718096]">
+                            <Inbox className="h-8 w-8 text-[#718096]/70" />
+                            暂无待审核内容
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {kbDrawerTab === 'eval' && (
+                      <div className="rounded-xl bg-white p-4">
+                        <div className="flex flex-col items-center justify-center gap-2 py-12 text-sm text-[#718096]">
+                          <Inbox className="h-8 w-8 text-[#718096]/70" />
+                          暂无测评库内容
+                        </div>
+                      </div>
+                    )}
+
+                    {kbDrawerTab === 'settings' && (
+                      <div className="grid items-start gap-4 lg:grid-cols-2">
+                        {kbSettingsDiscardAction && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#FFF7E6] px-4 py-2.5 text-xs text-[#8A5A00] lg:col-span-2">
+                            <span>
+                              {kbSettingsDiscardAction === 'close'
+                                ? '负责人与审核人有未保存的修改，确定放弃并关闭？'
+                                : `负责人与审核人有未保存的修改，确定放弃并前往「${
+                                    { knowledge: '知识', files: '原文件', pending: '待审核', eval: '测评库' }[
+                                      kbSettingsDiscardAction
+                                    ] ?? '其他页签'
+                                  }」？`}
+                            </span>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setKbSettingsDiscardAction(null)}
+                                className="h-7 rounded-lg bg-white px-2.5 text-xs text-[#41475E] transition-colors hover:bg-[#F4F6FB]"
+                              >
+                                继续编辑
+                              </button>
+                              <button
+                                type="button"
+                                onClick={discardKbSettingsAndRun}
+                                className="h-7 rounded-lg bg-[#B45309] px-2.5 text-xs font-medium text-white transition-colors hover:bg-[#92400E]"
+                              >
+                                放弃修改
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                        <div className="rounded-xl bg-white p-5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EEF0F5] pb-3">
+                            <h3 className="text-sm font-semibold text-[#1B2559]">负责人与审核人</h3>
+                            <span className="text-xs text-[#718096]">只有客户管理员能修改</span>
+                          </div>
+                          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                            <div className="rounded-xl bg-[#F8F9FA] px-4 py-3">
+                              <p className="text-xs text-[#718096]">当前负责人</p>
+                              <p className="mt-1 truncate text-sm font-medium text-[#1B2559]">
+                                {kbOwnerSaved ? `${kbOwnerSaved.name} · ${kbOwnerSaved.account}` : '—'}
+                              </p>
+                            </div>
+                            <div className="rounded-xl bg-[#F8F9FA] px-4 py-3">
+                              <p className="text-xs text-[#718096]">当前审核人</p>
+                              <p className="mt-1 truncate text-sm font-medium text-[#1B2559]">
+                                {kbReviewersSaved.length
+                                  ? kbReviewersSaved.map((item) => `${item.name} · ${item.account}`).join('、')
+                                  : '—'}
+                              </p>
+                            </div>
+                          </div>
+                          <p className="mt-3 text-xs text-[#718096]">从通讯录里选择负责人与审核人，保存后立即生效。</p>
+
+                          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                            <div>
+                              <p className="text-xs font-medium text-[#1B2559]">负责人</p>
+                              <div className="mt-2 flex flex-wrap items-center gap-2">
+                                {kbOwnerChip ? (
+                                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#E4EDFF] px-2.5 py-1 text-xs text-[#002FA7]">
+                                    {kbOwnerChip.name}
+                                    <span className="text-[#002FA7]/70">{kbOwnerChip.account}</span>
+                                    <button
+                                      type="button"
+                                      aria-label="移除负责人"
+                                      onClick={() => setKbOwnerChip(null)}
+                                      className="rounded-full p-0.5 transition-colors hover:bg-[#002FA7]/15"
+                                    >
+                                      <X className="h-3 w-3" />
+                                    </button>
+                                  </span>
+                                ) : (
+                                  <span className="text-xs text-[#718096]/70">未选择</span>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => openKbPicker('owner')}
+                                className="mt-2 flex h-8 items-center gap-1.5 rounded-lg bg-[#F8F8F8] px-3 text-xs text-[#41475E] transition-colors hover:bg-[#E9EDF7] hover:text-[#002FA7]"
+                              >
+                                <UserPlus className="h-3.5 w-3.5" />
+                                从通讯录选
+                              </button>
+                            </div>
+
+                            <div>
+                              <p className="text-xs font-medium text-[#1B2559]">审核人（可多选）</p>
+                              <div className="mt-2 flex flex-wrap items-center gap-2">
+                                {kbReviewers.length ? (
+                                  kbReviewers.map((reviewer) => (
+                                    <span
+                                      key={reviewer.account}
+                                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#E4EDFF] px-2.5 py-1 text-xs text-[#002FA7]"
+                                    >
+                                      {reviewer.name}
+                                      <span className="text-[#002FA7]/70">{reviewer.account}</span>
+                                      <button
+                                        type="button"
+                                        aria-label={`移除审核人 ${reviewer.name}`}
+                                        onClick={() =>
+                                          setKbReviewers((prev) => prev.filter((item) => item.account !== reviewer.account))
+                                        }
+                                        className="rounded-full p-0.5 transition-colors hover:bg-[#002FA7]/15"
+                                      >
+                                        <X className="h-3 w-3" />
+                                      </button>
+                                    </span>
+                                  ))
+                                ) : (
+                                  <span className="text-xs text-[#718096]/70">未选择</span>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => openKbPicker('reviewer')}
+                                className="mt-2 flex h-8 items-center gap-1.5 rounded-lg bg-[#F8F8F8] px-3 text-xs text-[#41475E] transition-colors hover:bg-[#E9EDF7] hover:text-[#002FA7]"
+                              >
+                                <UserPlus className="h-3.5 w-3.5" />
+                                从通讯录选
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="mt-5 flex items-center justify-end gap-3 border-t border-[#EEF0F5] pt-4">
+                            {kbSettingsDirty && !kbOwnerReviewersValid && (
+                              <span className="text-xs text-[#D14343]">请选择负责人并至少保留一名审核人</span>
+                            )}
+                            {kbSettingsDirty && kbOwnerReviewersValid && (
+                              <span className="text-xs text-[#B45309]">有未保存的修改</span>
+                            )}
+                            {kbSettingsDirty && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setKbOwnerChip(kbOwnerSaved);
+                                  setKbReviewers(kbReviewersSaved);
+                                  setKbSettingsDiscardAction(null);
+                                }}
+                                className="flex h-9 items-center rounded-lg bg-[#F8F8F8] px-4 text-sm text-[#41475E] transition-colors hover:bg-[#EEF0F5]"
+                              >
+                                还原
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={!kbSettingsDirty || !kbOwnerReviewersValid}
+                              onClick={saveKbOwnerReviewers}
+                              className={`flex h-9 items-center whitespace-nowrap rounded-lg px-4 text-sm text-white transition-colors ${
+                                kbSettingsDirty && kbOwnerReviewersValid
+                                  ? 'bg-[#002FA7] hover:bg-[#123FB5]'
+                                  : 'cursor-not-allowed bg-[#002FA7]/40'
+                              }`}
+                            >
+                              保存负责人与审核人
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl bg-white p-5">
+                          <div className="flex items-center justify-between gap-2 border-b border-[#EEF0F5] pb-3">
+                            <h3 className="text-sm font-semibold text-[#1B2559]">工作空间绑定</h3>
+                            <span
+                              className={`inline-flex rounded-md px-2 py-0.5 text-xs ${
+                                kbBoundWorkspace ? 'bg-[#EAF8EF] text-[#1E9E5A]' : 'bg-[#F0F2F7] text-[#718096]'
+                              }`}
+                            >
+                              {kbBoundWorkspace ? '已绑定' : '未绑定'}
+                            </span>
+                          </div>
+                          <div className="mt-4">
+                            <p className="text-xs text-[#718096]">当前绑定工作空间</p>
+                            {kbBoundWorkspace ? (
+                              <div className="mt-2 rounded-lg bg-[#F8F8F8] px-3 py-2">
+                                <div className="flex items-center justify-between gap-3">
+                                  <span className="truncate font-mono text-xs text-[#41475E]">{kbBoundWorkspace}</span>
+                                  {kbUnbindConfirm ? (
+                                    <div className="flex shrink-0 items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => setKbUnbindConfirm(false)}
+                                        className="h-8 whitespace-nowrap rounded-lg bg-white px-3 text-xs text-[#41475E] transition-colors hover:bg-[#EEF0F5]"
+                                      >
+                                        取消
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setKbBoundWorkspace('');
+                                          updateKbMeta(selectedKb?.id, { boundWorkspace: '' });
+                                          setKbUnbindConfirm(false);
+                                          showToast?.('已解除工作空间绑定', 'warning');
+                                        }}
+                                        className="h-8 whitespace-nowrap rounded-lg bg-[#B45309] px-3 text-xs font-medium text-white transition-colors hover:bg-[#92400E]"
+                                      >
+                                        确认解除
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setKbUnbindConfirm(true)}
+                                      className="h-8 shrink-0 whitespace-nowrap rounded-lg bg-[#002FA7]/10 px-3 text-xs font-medium text-[#002FA7] transition-colors hover:bg-[#002FA7] hover:text-white"
+                                    >
+                                      解除绑定
+                                    </button>
+                                  )}
+                                </div>
+                                {kbUnbindConfirm && (
+                                  <p className="mt-1.5 text-xs text-[#B45309]">
+                                    解除后工作空间将无法访问该知识库，确定解除绑定？
+                                  </p>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="mt-2 rounded-lg bg-[#F8F8F8] px-3 py-2 text-xs text-[#718096]">当前未绑定工作空间</div>
+                            )}
+                          </div>
+                          <div className="mt-4 border-t border-[#EEF0F5] pt-4">
+                            <p className="text-xs font-medium text-[#1B2559]">绑定新的工作空间</p>
+                            <div className="mt-2 flex flex-wrap items-center gap-2">
+                              <input
+                                type="text"
+                                value={kbWorkspaceId}
+                                onChange={(event) => {
+                                  setKbWorkspaceId(event.target.value);
+                                  setKbBindConfirm(null);
+                                }}
+                                onKeyDown={(event) => {
+                                  if (event.key === 'Enter') submitKbBindWorkspace();
+                                }}
+                                placeholder="输入工作空间 ID"
+                                className="h-9 min-w-0 flex-1 rounded-lg bg-[#F8F8F8] px-3 text-sm text-[#1B2559] placeholder:text-[#718096]/70 transition-colors focus:bg-[#F0F5FF] focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                disabled={!kbWorkspaceId.trim() || kbWorkspaceId.trim() === kbBoundWorkspace}
+                                onClick={submitKbBindWorkspace}
+                                className={`flex h-9 shrink-0 items-center whitespace-nowrap rounded-lg px-4 text-sm text-white transition-colors ${
+                                  kbWorkspaceId.trim() && kbWorkspaceId.trim() !== kbBoundWorkspace
+                                    ? 'bg-[#002FA7] hover:bg-[#123FB5]'
+                                    : 'cursor-not-allowed bg-[#002FA7]/40'
+                                }`}
+                              >
+                                绑定
+                              </button>
+                            </div>
+                            {kbWorkspaceId.trim() && kbWorkspaceId.trim() === kbBoundWorkspace && (
+                              <p className="mt-1.5 text-xs text-[#718096]">该工作空间已绑定。</p>
+                            )}
+                            {kbBindConfirm && (
+                              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#FFF7E6] px-3 py-2 text-xs text-[#8A5A00]">
+                                <span className="min-w-0 truncate">
+                                  将覆盖当前绑定为 <span className="font-mono font-medium">{kbBindConfirm}</span>，确认绑定？
+                                </span>
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setKbBindConfirm(null)}
+                                    className="h-7 rounded-lg bg-white px-2.5 text-xs text-[#41475E] transition-colors hover:bg-[#F4F6FB]"
+                                  >
+                                    取消
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => applyKbBindWorkspace(kbBindConfirm)}
+                                    className="h-7 rounded-lg bg-[#002FA7] px-2.5 text-xs text-white transition-colors hover:bg-[#123FB5]"
+                                  >
+                                    确认绑定
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </aside>
+              </div>
+              {selectedKbItem && (
+                <div className="fixed inset-0 z-[90] flex justify-end">
+                  <div
+                    aria-hidden="true"
+                    onClick={closeKbItemDrawer}
+                    className={`absolute inset-0 bg-[#1B2559]/20 backdrop-blur-[2px] transition-opacity duration-[220ms] ${kbItemDrawerClosing ? 'opacity-0' : 'opacity-100'}`}
+                  />
+                  <aside
+                    ref={kbItemDrawerRef}
+                    tabIndex={-1}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={`${selectedKbItem.title} 知识详情`}
+                    onAnimationEnd={(event) => {
+                      if (event.target !== event.currentTarget) return;
+                      if (kbItemDrawerClosing) {
+                        setSelectedKbItem(null);
+                        setKbItemDrawerClosing(false);
+                      }
+                    }}
+                    className={`relative z-10 flex h-full w-[70vw] max-w-none flex-col overflow-hidden rounded-l-lg bg-white shadow-panel ${
+                      kbItemDrawerClosing ? 'animate-drawer-out' : 'animate-drawer-in'
+                    }`}
+                  >
+                    <header className="flex shrink-0 items-center gap-3 border-b border-[#E9EDF7] px-5 py-4">
+                      <div className="min-w-0 flex-1">
+                        <h2 className="truncate text-base font-semibold text-[#1B2559]">知识</h2>
+                        <p className="mt-0.5 truncate text-xs text-[#718096]">来自 {selectedKb?.name}</p>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="关闭"
+                        onClick={closeKbItemDrawer}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#718096] transition-colors hover:bg-[#F4F6FB] hover:text-[#1B2559]"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </header>
+
+                    <div className="soft-scrollbar min-h-0 flex-1 overflow-y-auto bg-[#F8F9FA] p-5">
+                      <div className="flex flex-col gap-4">
+                        <div className="rounded-xl bg-white p-5">
+                          <p className="text-base font-semibold text-[#1B2559]">{selectedKbItem.title}</p>
+                          {selectedKbItem.lines.length > 0 && (
+                            <div className="mt-2 flex flex-col gap-2 text-sm leading-[22px] text-[#718096]">
+                              {selectedKbItem.lines.map((line) =>
+                                line.startsWith('日期') ? (
+                                  <p key={line} className="inline-flex items-center gap-1">
+                                    <Calendar className="h-3.5 w-3.5 shrink-0 text-[#718096]" />
+                                    {line}
+                                  </p>
+                                ) : (
+                                  <p key={line}>{line}</p>
+                                )
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="rounded-xl bg-white p-5">
+                          <h3 className="mb-3 text-sm font-semibold text-[#1B2559]">基本信息</h3>
+                          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                            <div className="rounded-xl bg-[#F8F9FA] px-4 py-3">
+                              <p className="text-xs text-[#718096]">原文件</p>
+                              <p className="mt-1 break-words text-sm font-medium text-[#1B2559]">{selectedKbItem.file || '—'}</p>
+                              {selectedKbItem.paragraph && (
+                                <p className="mt-0.5 text-xs text-[#718096]">{selectedKbItem.paragraph}</p>
+                              )}
+                            </div>
+                            <div className="rounded-xl bg-[#F8F9FA] px-4 py-3">
+                              <p className="text-xs text-[#718096]">版本</p>
+                              <p className="mt-1 text-sm font-medium text-[#1B2559]">{selectedKbItem.version || '—'}</p>
+                            </div>
+                            <div className="rounded-xl bg-[#F8F9FA] px-4 py-3">
+                              <p className="text-xs text-[#718096]">章节</p>
+                              <p className="mt-1 text-sm font-medium text-[#1B2559]">{selectedKbItem.chapter || '没有章节'}</p>
+                            </div>
+                            <div className="rounded-xl bg-[#F8F9FA] px-4 py-3">
+                              <p className="text-xs text-[#718096]">适用范围</p>
+                              <p className="mt-1 text-sm font-medium text-[#1B2559]">{selectedKbItem.scope || '—'}</p>
+                            </div>
+                            <div className="rounded-xl bg-[#F8F9FA] px-4 py-3">
+                              <p className="text-xs text-[#718096]">状态</p>
+                              <p className="mt-1">
+                                {selectedKbItem.status ? (
+                                  <span className="inline-flex rounded-md bg-[#EAF8EF] px-2 py-0.5 text-xs text-[#1E9E5A]">
+                                    {selectedKbItem.status}
+                                  </span>
+                                ) : (
+                                  <span className="text-sm text-[#718096]/60">—</span>
+                                )}
+                              </p>
+                            </div>
+                            <div className="rounded-xl bg-[#F8F9FA] px-4 py-3">
+                              <p className="text-xs text-[#718096]">本体标签</p>
+                              <p className="mt-1 text-sm font-medium text-[#1B2559]">
+                                {selectedKbItem.ontologyLabel || '没有打本体标签'}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </aside>
+                </div>
+              )}
+              {selectedKbFile && (
+                <div className="fixed inset-0 z-[90] flex justify-end">
+                  <div
+                    aria-hidden="true"
+                    onClick={closeKbFileDrawer}
+                    className={`absolute inset-0 bg-[#1B2559]/20 backdrop-blur-[2px] transition-opacity duration-[220ms] ${kbFileDrawerClosing ? 'opacity-0' : 'opacity-100'}`}
+                  />
+                  <aside
+                    ref={kbFileDrawerRef}
+                    tabIndex={-1}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={`${selectedKbFile.title} 文件详情`}
+                    onAnimationEnd={(event) => {
+                      if (event.target !== event.currentTarget) return;
+                      if (kbFileDrawerClosing) {
+                        setSelectedKbFile(null);
+                        setKbFileDrawerClosing(false);
+                      }
+                    }}
+                    className={`relative z-10 flex h-full w-[70vw] max-w-none flex-col overflow-hidden rounded-l-lg bg-white shadow-panel ${
+                      kbFileDrawerClosing ? 'animate-drawer-out' : 'animate-drawer-in'
+                    }`}
+                  >
+                    <header className="flex shrink-0 items-center gap-3 border-b border-[#E9EDF7] px-5 py-4">
+                      <div className="min-w-0 flex-1">
+                        <h2 className="truncate text-base font-semibold text-[#1B2559]">文件</h2>
+                        <p className="mt-0.5 truncate text-xs text-[#718096]">来自 {selectedKb?.name}</p>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="关闭"
+                        onClick={closeKbFileDrawer}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#718096] transition-colors hover:bg-[#F4F6FB] hover:text-[#1B2559]"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </header>
+
+                    <div className="soft-scrollbar min-h-0 flex-1 overflow-y-auto bg-[#F8F9FA] p-5">
+                      <div className="flex flex-col gap-4">
+                        <div className="rounded-xl bg-white p-5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-base font-semibold text-[#1B2559]">{selectedKbFile.title}</h3>
+                            <span className="inline-flex rounded-md bg-[#E4EDFF] px-2 py-0.5 text-xs text-[#002FA7]">
+                              {selectedKbFile.version}
+                            </span>
+                            <span className="inline-flex rounded-md bg-[#EAF8EF] px-2 py-0.5 text-xs text-[#1E9E5A]">
+                              {getKbIngestStatusLabel(selectedKbFile.ingestStatus)}
+                            </span>
+                            <span className="inline-flex rounded-md bg-[#E4EDFF] px-2 py-0.5 text-xs text-[#002FA7]">
+                              {selectedKbFile.layer}
+                            </span>
+                          </div>
+                          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                            <div className="rounded-xl bg-[#F8F9FA] px-4 py-3">
+                              <p className="text-xs text-[#718096]">目录</p>
+                              <p className="mt-1 truncate text-sm font-medium text-[#1B2559]">
+                                {selectedKbFile.dir === 'none' ? '没有目录' : selectedKbFile.dir}
+                              </p>
+                            </div>
+                            <div className="rounded-xl bg-[#F8F9FA] px-4 py-3">
+                              <p className="text-xs text-[#718096]">上传人</p>
+                              <p className="mt-1 truncate text-sm font-medium text-[#1B2559]">{selectedKbFile.uploader}</p>
+                            </div>
+                            <div className="rounded-xl bg-[#F8F9FA] px-4 py-3">
+                              <p className="text-xs text-[#718096]">有效期</p>
+                              <p className="mt-1 truncate text-sm font-medium text-[#1B2559]">{selectedKbFile.validRange}</p>
+                            </div>
+                            <div className="rounded-xl bg-[#F8F9FA] px-4 py-3">
+                              <p className="text-xs text-[#718096]">版本</p>
+                              <p className="mt-1 truncate text-sm font-medium text-[#1B2559]">第 {selectedKbFile.revision} 版</p>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl bg-white p-5">
+                          <div className="flex items-center justify-between border-b border-[#EEF0F5] pb-3">
+                            <h3 className="text-sm font-semibold text-[#1B2559]">原文切成的条目</h3>
+                            <span className="rounded-full bg-[#002FA7]/10 px-2 py-0.5 text-xs text-[#002FA7]">
+                              {selectedKbFile.chunks.length}
+                            </span>
+                          </div>
+                          <div className="mt-4 flex flex-col gap-3">
+                            {selectedKbFile.chunks.map((chunk) => (
+                              <div key={chunk.no} className="flex gap-3 rounded-xl bg-[#F8F9FA] p-4">
+                                <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#002FA7] text-xs font-medium text-white">
+                                  {chunk.no}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-sm leading-[22px] text-[#333333]">{chunk.text}</p>
+                                  {chunk.tag && <p className="mt-2 text-xs text-[#718096]">{chunk.tag}</p>}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </aside>
+                </div>
+              )}
+              </>
+            )}
+            {kbPickerMode && (
+                <div className="fixed inset-0 z-[110] flex justify-end">
+                  <div
+                    aria-hidden="true"
+                    onClick={closeKbPicker}
+                    className={`absolute inset-0 bg-[#1B2559]/20 backdrop-blur-[2px] transition-opacity duration-[220ms] ${kbPickerClosing ? 'opacity-0' : 'opacity-100'}`}
+                  />
+                  <aside
+                    ref={kbPickerDrawerRef}
+                    tabIndex={-1}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={kbPickerMode === 'reviewer' ? '选择审核人' : '选择负责人'}
+                    onAnimationEnd={(event) => {
+                      if (event.target !== event.currentTarget) return;
+                      if (kbPickerClosing) {
+                        setKbPickerMode(null);
+                        setKbPickerClosing(false);
+                      }
+                    }}
+                    className={`relative z-10 flex h-full w-full max-w-none flex-col overflow-hidden rounded-l-lg bg-white shadow-panel sm:w-[70vw] ${
+                      kbPickerClosing ? 'animate-drawer-out' : 'animate-drawer-in'
+                    }`}
+                  >
+                    <header className="flex shrink-0 items-center gap-3 border-b border-[#E9EDF7] px-5 py-4">
+                      <div className="min-w-0 flex-1">
+                        <h2 className="truncate text-base font-semibold text-[#1B2559]">
+                          {kbPickerMode === 'reviewer' ? '选择审核人' : '选择负责人'}
+                        </h2>
+                        <p className="mt-0.5 truncate text-xs text-[#718096]">
+                          {kbPickerMode === 'reviewer' ? '可多选，按部门从通讯录中选择员工' : '单选，按部门从通讯录中选择一名员工'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="关闭"
+                        onClick={closeKbPicker}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#718096] transition-colors hover:bg-[#F4F6FB] hover:text-[#1B2559]"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </header>
+
+                    <div className="flex min-h-0 flex-1 flex-col bg-[#F8F9FA] p-4">
+                      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-white">
+                        <div className="shrink-0 border-b border-[#EEF0F5] p-3">
+                          <div className="flex h-9 items-center gap-2 rounded-lg bg-[#F8F8F8] px-3 transition-colors focus-within:bg-[#F0F5FF]">
+                            <Search className="h-4 w-4 shrink-0 text-[#718096]" />
+                            <input
+                              type="text"
+                              data-autofocus
+                              value={kbPickerSearch}
+                              onChange={(event) => {
+                                setKbPickerSearch(event.target.value);
+                                setKbPickerActiveIndex(0);
+                                setKbPickerKeyNav(false);
+                              }}
+                              onKeyDown={(event) => {
+                                if (!kbPickerEmployees.length) return;
+                                if (event.key === 'ArrowDown') {
+                                  event.preventDefault();
+                                  setKbPickerKeyNav(true);
+                                  setKbPickerActiveIndex((current) => (current + 1) % kbPickerEmployees.length);
+                                } else if (event.key === 'ArrowUp') {
+                                  event.preventDefault();
+                                  setKbPickerKeyNav(true);
+                                  setKbPickerActiveIndex(
+                                    (current) => (current - 1 + kbPickerEmployees.length) % kbPickerEmployees.length
+                                  );
+                                } else if (event.key === 'Enter') {
+                                  event.preventDefault();
+                                  const target = kbPickerEmployees[kbPickerActiveIndex] ?? kbPickerEmployees[0];
+                                  if (target) toggleKbPickerEmployee(target);
+                                }
+                              }}
+                              placeholder="搜索员工姓名或工号"
+                              className="h-full w-full bg-transparent text-sm text-[#1B2559] placeholder:text-[#718096]/70 focus:outline-none"
+                            />
+                            {kbPickerSearch && (
+                              <button
+                                type="button"
+                                aria-label="清空搜索"
+                                onClick={() => setKbPickerSearch('')}
+                                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[#718096] transition-colors hover:bg-[#EEF0F5] hover:text-[#1B2559]"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex min-h-0 flex-1">
+                          <div className="w-[132px] shrink-0 border-r border-[#EEF0F5] bg-[#F8F9FA] p-2 sm:w-[176px]">
+                            <p className="px-2 py-1.5 text-xs text-[#718096]">部门</p>
+                            <div className="flex flex-col gap-0.5">
+                              {kbDepartments.map((dept) => {
+                                const active = !kbPickerKeyword && kbPickerDept === dept.id;
+                                return (
+                                  <button
+                                    key={dept.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setKbPickerDept(dept.id);
+                                      setKbPickerSearch('');
+                                      setKbPickerActiveIndex(0);
+                                      setKbPickerKeyNav(false);
+                                    }}
+                                    className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors ${
+                                      active
+                                        ? 'bg-[#E4EDFF] font-medium text-[#002FA7]'
+                                        : 'text-[#41475E] hover:bg-[#EEF1F7]'
+                                    }`}
+                                  >
+                                    <span className="truncate">{dept.name}</span>
+                                    <span
+                                      className={`shrink-0 rounded-full px-1.5 py-px text-[11px] ${
+                                        active ? 'bg-white/70 text-[#002FA7]' : 'bg-[#EEF1F7] text-[#718096]'
+                                      }`}
+                                    >
+                                      {dept.employees.length}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <div className="soft-scrollbar min-h-0 flex-1 overflow-y-auto p-2">
+                            {kbPickerEmployees.length === 0 ? (
+                              <div className="flex flex-col items-center justify-center gap-2 py-12 text-sm text-[#718096]">
+                                <Inbox className="h-8 w-8 text-[#718096]/70" />
+                                <span>没有匹配的员工</span>
+                                {kbPickerKeyword && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setKbPickerSearch('');
+                                      setKbPickerActiveIndex(0);
+                                      setKbPickerKeyNav(false);
+                                    }}
+                                    className="text-xs font-medium text-[#002FA7] transition-colors hover:text-[#123FB5] hover:underline"
+                                  >
+                                    清空搜索
+                                  </button>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="flex flex-col gap-0.5">
+                                {kbPickerEmployees.map((employee, index) => {
+                                  const selected = kbPickerSelected.some((item) => item.account === employee.account);
+                                  const activeRow = kbPickerKeyNav && index === kbPickerActiveIndex;
+                                  return (
+                                    <button
+                                      key={employee.account}
+                                      type="button"
+                                      onMouseEnter={() => {
+                                        setKbPickerActiveIndex(index);
+                                        setKbPickerKeyNav(false);
+                                      }}
+                                      onClick={() => toggleKbPickerEmployee(employee)}
+                                      className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors ${
+                                        selected
+                                          ? 'bg-[#F0F5FF]'
+                                          : activeRow
+                                            ? 'bg-[#F6F9FF]'
+                                            : 'hover:bg-[#F8F9FA]'
+                                      } ${activeRow ? 'ring-1 ring-inset ring-[#002FA7]/20' : ''}`}
+                                    >
+                                      <span
+                                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-medium ${
+                                          selected ? 'bg-[#002FA7] text-white' : 'bg-[#E4EDFF] text-[#002FA7]'
+                                        }`}
+                                      >
+                                        {employee.name.trim().slice(0, 1).toUpperCase()}
+                                      </span>
+                                      <span className="flex min-w-0 flex-1 flex-col">
+                                        <span className="flex min-w-0 items-center gap-1.5">
+                                          <span className="truncate text-sm text-[#1B2559]">{employee.name}</span>
+                                          <span className="shrink-0 rounded bg-[#F0F2F7] px-1.5 py-px text-[11px] leading-[14px] text-[#718096]">
+                                            {employee.title}
+                                          </span>
+                                          {kbPickerKeyword && (
+                                            <span className="truncate text-xs text-[#718096]">· {employee.deptName}</span>
+                                          )}
+                                        </span>
+                                        <span className="truncate text-xs text-[#718096]">工号：{employee.account}</span>
+                                      </span>
+                                      <span
+                                        className={`flex h-4 w-4 shrink-0 items-center justify-center border transition-colors ${
+                                          kbPickerMode === 'reviewer' ? 'rounded' : 'rounded-full'
+                                        } ${
+                                          selected
+                                            ? 'border-[#002FA7] bg-[#002FA7] text-white'
+                                            : 'border-[#D5DAE6] bg-white'
+                                        }`}
+                                      >
+                                        {selected && <Check className="h-3 w-3" />}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-[#E9EDF7] bg-white px-5 py-4">
+                      <span className="flex min-w-0 items-center gap-1 text-xs text-[#718096]">
+                        {kbPickerSelected.length ? (
+                          <>
+                            <span className="shrink-0">已选 {kbPickerSelected.length} 人</span>
+                            <span
+                              className="truncate"
+                              title={kbPickerSelected.map((item) => item.name).join('、')}
+                            >
+                              ：{kbPickerSelected.map((item) => item.name).join('、')}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="shrink-0">尚未选择</span>
+                        )}
+                      </span>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={closeKbPicker}
+                          className="flex h-9 items-center rounded-lg bg-[#F8F8F8] px-4 text-sm text-[#41475E] transition-colors hover:bg-[#EEF0F5]"
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="button"
+                          disabled={kbPickerSelected.length === 0}
+                          onClick={confirmKbPicker}
+                          className={`flex h-9 items-center rounded-lg px-4 text-sm text-white transition-colors ${
+                            kbPickerSelected.length === 0
+                              ? 'cursor-not-allowed bg-[#002FA7]/40'
+                              : 'bg-[#002FA7] hover:bg-[#123FB5]'
+                          }`}
+                        >
+                          确定
+                        </button>
+                      </div>
+                    </footer>
+                  </aside>
+                </div>
+              )}
+            {kbCreateOpen && (
+              <div className="fixed inset-0 z-[100] flex justify-end">
+                <div
+                  aria-hidden="true"
+                  onClick={closeKbCreateDrawer}
+                  className={`absolute inset-0 bg-[#1B2559]/20 backdrop-blur-[2px] transition-opacity duration-[220ms] ${kbCreateClosing ? 'opacity-0' : 'opacity-100'}`}
+                />
+                <aside
+                  ref={kbCreateDrawerRef}
+                  tabIndex={-1}
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="新建知识库"
+                  onAnimationEnd={(event) => {
+                    if (event.target !== event.currentTarget) return;
+                    if (kbCreateClosing) {
+                      setKbCreateOpen(false);
+                      setKbCreateClosing(false);
+                    }
+                  }}
+                  className={`relative z-10 flex h-full w-full max-w-none flex-col overflow-hidden rounded-l-lg bg-white shadow-panel sm:w-[520px] ${
+                    kbCreateClosing ? 'animate-drawer-out' : 'animate-drawer-in'
+                  }`}
+                >
+                  <header className="flex shrink-0 items-center gap-3 border-b border-[#E9EDF7] px-5 py-4">
+                    <div className="min-w-0 flex-1">
+                      <h2 className="truncate text-base font-semibold text-[#1B2559]">新建知识库</h2>
+                      <p className="mt-0.5 truncate text-xs text-[#718096]">填写基本信息并选择领域标签后创建</p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="关闭"
+                      onClick={closeKbCreateDrawer}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#718096] transition-colors hover:bg-[#F4F6FB] hover:text-[#1B2559]"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </header>
+
+                  <div className="soft-scrollbar min-h-0 flex-1 overflow-y-auto bg-white px-4">
+                    <div className="flex flex-col gap-5 rounded-xl bg-white p-5">
+                      <div>
+                        <label className="text-sm font-medium text-[#1B2559]">库名</label>
+                        <p className="mt-0.5 text-xs text-[#718096]">1~30 个字</p>
+                        <input
+                          type="text"
+                          data-autofocus
+                          value={kbCreateName}
+                          maxLength={30}
+                          onChange={(event) => setKbCreateName(event.target.value)}
+                          placeholder="请输入知识库名称"
+                          className={`mt-2 h-10 w-full rounded-lg px-3 text-sm text-[#1B2559] placeholder:text-[#718096]/70 transition-colors focus:outline-none ${
+                            kbCreateTouched && (!kbCreateName.trim() || kbCreateDuplicate)
+                              ? 'bg-[#FFF1F1] ring-1 ring-[#D14343]/40'
+                              : 'bg-[#F8F8F8] focus:bg-[#F0F5FF]'
+                          }`}
+                        />
+                        {kbCreateTouched && !kbCreateName.trim() && (
+                          <p className="mt-1 text-xs text-[#D14343]">请输入 1~30 个字的库名</p>
+                        )}
+                        {kbCreateTouched && kbCreateName.trim() && kbCreateDuplicate && (
+                          <p className="mt-1 text-xs text-[#D14343]">已存在同名知识库，请更换名称</p>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-sm font-medium text-[#1B2559]">说明</label>
+                          <span className="text-xs text-[#718096]">{kbCreateDesc.length}/60</span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-[#718096]">选填，最多 60 个字</p>
+                        <input
+                          type="text"
+                          value={kbCreateDesc}
+                          maxLength={60}
+                          onChange={(event) => setKbCreateDesc(event.target.value)}
+                          placeholder="简要描述该知识库的用途"
+                          className="mt-2 h-10 w-full rounded-lg bg-[#F8F8F8] px-3 text-sm text-[#1B2559] placeholder:text-[#718096]/70 transition-colors focus:bg-[#F0F5FF] focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="text-sm font-medium text-[#1B2559]">领域标签</label>
+                        <p className="mt-0.5 text-xs text-[#718096]">可选一个或几个；图谱只用这些标签的类。</p>
+                        <div className="mt-2 rounded-lg bg-[#F8F8F8] p-1">
+                          <div className="soft-scrollbar flex max-h-[148px] flex-col gap-0.5 overflow-y-auto">
+                            {kbCreateTagOptions.map((tag) => {
+                              const active = kbCreateTags.includes(tag);
+                              return (
+                                <button
+                                  key={tag}
+                                  type="button"
+                                  onClick={() =>
+                                    setKbCreateTags((prev) =>
+                                      active ? prev.filter((item) => item !== tag) : [...prev, tag]
+                                    )
+                                  }
+                                  className={`flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors ${
+                                    active
+                                      ? 'bg-[#E4EDFF] font-medium text-[#002FA7]'
+                                      : 'text-[#41475E] hover:bg-white'
+                                  }`}
+                                >
+                                  <span className="truncate">{tag}</span>
+                                  <span
+                                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
+                                      active
+                                        ? 'border-[#002FA7] bg-[#002FA7] text-white'
+                                        : 'border-[#D5DAE6] bg-white'
+                                    }`}
+                                  >
+                                    {active && <Check className="h-3 w-3" />}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="text-sm font-medium text-[#1B2559]">负责人</label>
+                        <p className="mt-0.5 text-xs text-[#718096]">从通讯录中选择一名员工</p>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          {kbCreateOwner ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#E4EDFF] px-2.5 py-1 text-xs text-[#002FA7]">
+                              {kbCreateOwner.name}
+                              <span className="text-[#002FA7]/70">{kbCreateOwner.account}</span>
+                              <button
+                                type="button"
+                                aria-label="移除负责人"
+                                onClick={() => setKbCreateOwner(null)}
+                                className="rounded-full p-0.5 transition-colors hover:bg-[#002FA7]/15"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </span>
+                          ) : (
+                            <span className="text-xs text-[#718096]/70">未选择</span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openKbPicker('createOwner')}
+                          className="mt-2 flex h-8 items-center gap-1.5 rounded-lg bg-[#F8F8F8] px-3 text-xs text-[#41475E] transition-colors hover:bg-[#E9EDF7] hover:text-[#002FA7]"
+                        >
+                          <UserPlus className="h-3.5 w-3.5" />
+                          从通讯录选
+                        </button>
+                        {kbCreateTouched && !kbCreateOwner && (
+                          <p className="mt-1 text-xs text-[#D14343]">请选择负责人</p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-[#E9EDF7] bg-white px-5 py-4">
+                    {kbCreateDiscardConfirm ? (
+                      <>
+                        <span className="mr-auto text-xs text-[#B45309]">已填写的内容尚未保存，关闭后将丢失。</span>
+                        <button
+                          type="button"
+                          onClick={() => setKbCreateDiscardConfirm(false)}
+                          className="flex h-9 items-center rounded-lg bg-[#F8F8F8] px-4 text-sm text-[#41475E] transition-colors hover:bg-[#EEF0F5]"
+                        >
+                          继续编辑
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setKbCreateDiscardConfirm(false);
+                            setKbCreateClosing(true);
+                          }}
+                          className="flex h-9 items-center rounded-lg bg-[#B45309] px-4 text-sm font-medium text-white transition-colors hover:bg-[#92400E]"
+                        >
+                          放弃并关闭
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={closeKbCreateDrawer}
+                          className="flex h-9 items-center rounded-lg bg-[#F8F8F8] px-4 text-sm text-[#41475E] transition-colors hover:bg-[#EEF0F5]"
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="button"
+                          onClick={submitKbCreate}
+                          className="flex h-9 items-center rounded-lg bg-[#002FA7] px-4 text-sm text-white transition-colors hover:bg-[#123FB5]"
+                        >
+                          新建
+                        </button>
+                      </>
+                    )}
+                  </footer>
+                </aside>
+              </div>
+            )}
+          </>
+        )}
+
+        {activeBrainTab === 'brain-rule' && (
+          <>
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              {ruleFilterConfigs.map((filter) => (
+                <div key={filter.key} className="relative">
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setRuleMenuOpen((current) => (current === filter.key ? null : filter.key));
+                    }}
+                    onKeyDown={(event) =>
+                      handleMenuTriggerKeyDown(event, ruleMenuOpen === filter.key, () => setRuleMenuOpen(null))
+                    }
+                    className={`flex h-9 items-center gap-1 rounded-lg px-3 text-sm transition-colors ${
+                      filter.value !== '全部'
+                        ? 'bg-[#E4EDFF] text-[#002FA7]'
+                        : 'bg-[#F8F8F8] text-[#333333] hover:bg-[#EEF0F5]'
+                    }`}
+                  >
+                    <span className={filter.value !== '全部' ? 'text-[#002FA7]' : 'text-[#718096]'}>{filter.label}</span>
+                    <span>{filter.value}</span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 text-[#718096] transition-transform ${ruleMenuOpen === filter.key ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+                  {ruleMenuOpen === filter.key && (
+                    <div
+                      role="menu"
+                      onKeyDown={(event) => handleMenuKeyDown(event, () => setRuleMenuOpen(null), null)}
+                      className="absolute left-0 top-full z-40 mt-1 w-40 animate-fade-up rounded-xl bg-white p-1 text-xs text-[#41475E] shadow-panel"
+                    >
+                      {filter.options.map((option) => (
+                        <button
+                          key={option}
+                          type="button"
+                          onClick={() => {
+                            filter.setValue(option);
+                            setRuleMenuOpen(null);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left transition-colors ${
+                            filter.value === option
+                              ? 'bg-[#E4EDFF] font-medium text-[#002FA7]'
+                              : 'hover:bg-[#F5F7FF]'
+                          }`}
+                        >
+                          {option}
+                          {filter.value === option && <Check className="h-3.5 w-3.5" />}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+              <div className="flex h-9 w-[200px] max-w-full items-center gap-2 rounded-lg bg-[#F8F8F8] px-3 transition-colors focus-within:bg-[#F0F5FF]">
+                <Search className="h-4 w-4 shrink-0 text-[#718096]" />
+                <input
+                  type="text"
+                  value={ruleSearch}
+                  onChange={(event) => setRuleSearch(event.target.value)}
+                  placeholder="搜规则"
+                  className="h-full w-full bg-transparent text-sm text-[#1B2559] placeholder:text-[#718096]/70 focus:outline-none"
+                />
+                {ruleSearch && (
+                  <button
+                    type="button"
+                    aria-label="清空搜索"
+                    onClick={() => setRuleSearch('')}
+                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[#718096] transition-colors hover:bg-[#EEF0F5] hover:text-[#1B2559]"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                <div ref={ruleCreateMenuRef} className="relative">
+                  <button
+                    type="button"
+                    aria-haspopup="menu"
+                    aria-expanded={ruleCreateMenuOpen}
+                    onClick={() => setRuleCreateMenuOpen((open) => !open)}
+                    className="flex h-9 items-center gap-1 rounded-lg bg-[#F0F5FF] px-4 text-sm text-[#002FA7] transition-colors hover:bg-[#E4EDFF]"
+                  >
+                    <Plus className="h-4 w-4" />
+                    新建规则库
+                  </button>
+                  {ruleCreateMenuOpen && (
+                    <div
+                      role="menu"
+                      className="absolute right-0 top-full z-40 mt-2 w-[268px] max-w-[calc(100vw-32px)] animate-fade-up rounded-xl bg-white p-1.5 shadow-panel"
+                    >
+                      {[
+                        { key: 'knowledge', title: '从知识条目', desc: '选一条知识，AI 起草名称和出处' },
+                        { key: 'ontology', title: '从本体属性', desc: '选一个属性，生成决策表骨架' },
+                        { key: 'sentence', title: '一句话描述', desc: '写一句话，AI 起草' },
+                      ].map((item) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setRuleCreateMenuOpen(false);
+                            if (item.key === 'knowledge') {
+                              openRuleDraftDrawer();
+                              return;
+                            }
+                            showToast?.(`${item.title}（演示）`);
+                          }}
+                          className="flex w-full flex-col gap-0.5 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-[#F0F5FF]"
+                        >
+                          <span className="text-sm font-medium text-[#002FA7]">{item.title}</span>
+                          <span className="text-xs leading-[18px] text-[#718096]">{item.desc}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-hidden rounded-xl bg-white">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 pt-3">
+                <div className="flex items-center gap-5">
+                  {ruleTabs.map((tab) => (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setRuleTab(tab.key)}
+                      className={`relative flex items-center gap-1.5 pb-2.5 text-sm transition-colors ${
+                        ruleTab === tab.key
+                          ? 'font-medium text-[#002FA7]'
+                          : 'text-[#41475E] hover:text-[#002FA7]'
+                      }`}
+                    >
+                      {tab.key}
+                      {tab.count !== null && (
+                        <span
+                          className={`rounded-full px-1.5 py-px text-xs ${
+                            ruleTab === tab.key
+                              ? 'bg-[#E4EDFF] text-[#002FA7]'
+                              : 'bg-[#F0F2F7] text-[#718096]'
+                          }`}
+                        >
+                          {tab.count}
+                        </span>
+                      )}
+                      {ruleTab === tab.key && (
+                        <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[#002FA7]" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pb-2">
+                  {ruleSubFilters.map((filter) => (
+                    <div key={filter.key} className="relative">
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setRuleMenuOpen((current) => (current === filter.key ? null : filter.key));
+                        }}
+                        onKeyDown={(event) =>
+                          handleMenuTriggerKeyDown(event, ruleMenuOpen === filter.key, () => setRuleMenuOpen(null))
+                        }
+                        className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs transition-colors ${
+                          filter.value !== '全部'
+                            ? 'bg-[#E4EDFF] text-[#002FA7]'
+                            : 'text-[#41475E] hover:bg-[#F5F7FF]'
+                        }`}
+                      >
+                        <span className="text-[#718096]">{filter.label}</span>
+                        <span>{filter.value}</span>
+                        <ChevronDown
+                          className={`h-3 w-3 text-[#718096] transition-transform ${ruleMenuOpen === filter.key ? 'rotate-180' : ''}`}
+                        />
+                      </button>
+                      {ruleMenuOpen === filter.key && (
+                        <div
+                          role="menu"
+                          onKeyDown={(event) => handleMenuKeyDown(event, () => setRuleMenuOpen(null), null)}
+                          className="absolute right-0 top-full z-40 mt-1 w-36 animate-fade-up rounded-xl bg-white p-1 text-xs text-[#41475E] shadow-panel"
+                        >
+                          {filter.options.map((option) => (
+                            <button
+                              key={option}
+                              type="button"
+                              onClick={() => {
+                                filter.setValue(option);
+                                setRuleMenuOpen(null);
+                              }}
+                              className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left transition-colors ${
+                                filter.value === option
+                                  ? 'bg-[#E4EDFF] font-medium text-[#002FA7]'
+                                  : 'hover:bg-[#F5F7FF]'
+                              }`}
+                            >
+                              {option}
+                              {filter.value === option && <Check className="h-3.5 w-3.5" />}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pb-2">
+                <div className="rounded-2xl bg-[#F8F9FA] p-2 sm:p-3">
+                  <div className="overflow-x-auto">
+                    <table className={`w-full ${ruleList.length === 0 ? '' : 'min-w-[1000px]'} border-separate border-spacing-y-1.5 text-left`}>
+                      <thead>
+                        <tr className="text-xs text-[#718096]">
+                          {ruleColumns.map((column) => {
+                            const filter = ruleHeaderFilters[column];
+                            return (
+                              <th key={column} className="whitespace-nowrap px-4 py-2 font-normal">
+                                {filter ? (
+                                  <RuleHeaderFilter
+                                    label={column}
+                                    value={filter.value}
+                                    options={filter.options}
+                                    onChange={filter.setValue}
+                                    menuId={filter.menuId}
+                                    openMenu={ruleMenuOpen}
+                                    setOpenMenu={setRuleMenuOpen}
+                                  />
+                                ) : (
+                                  column
+                                )}
+                              </th>
+                            );
+                          })}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {ruleList.length === 0 && (
+                          <tr>
+                            <td colSpan={ruleColumns.length} className="rounded-xl bg-white px-4 py-16">
+                              <div className="flex flex-col items-center justify-center gap-2 text-sm text-[#718096]">
+                                <Inbox className="h-8 w-8 text-[#718096]/70" />
+                                {ruleHasActiveFilter ? '没有符合条件的规则。' : '暂无规则。'}
+                                {ruleHasActiveFilter ? (
+                                  <button
+                                    type="button"
+                                    onClick={resetRuleFilters}
+                                    className="text-xs font-medium text-[#002FA7] transition-colors hover:text-[#123FB5] hover:underline"
+                                  >
+                                    清空筛选
+                                  </button>
+                                ) : (
+                                  <span className="text-xs text-[#718096]/80">
+                                    可点击右上角「上传文件，AI 解析」或「新建规则库」创建规则
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="mt-1 flex items-center justify-between gap-2 px-2 py-2 text-xs text-[#718096]">
+                    <span>共 {ruleList.length} 条</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled
+                        className="cursor-not-allowed rounded-lg px-2.5 py-1.5 text-[#718096]/40"
+                      >
+                        上一页
+                      </button>
+                      <button
+                        type="button"
+                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#E4EDFF] text-xs font-medium text-[#002FA7]"
+                      >
+                        1
+                      </button>
+                      <button
+                        type="button"
+                        disabled
+                        className="cursor-not-allowed rounded-lg px-2.5 py-1.5 text-[#718096]/40"
+                      >
+                        下一页
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+
+      {ruleDraftOpen && (
+        <div className="fixed inset-0 z-[100] flex justify-end">
+          <div
+            aria-hidden="true"
+            onClick={closeRuleDraftDrawer}
+            className={`absolute inset-0 bg-[#1B2559]/20 backdrop-blur-[2px] transition-opacity duration-[220ms] ${
+              ruleDraftClosing ? 'opacity-0' : 'opacity-100'
+            }`}
+          />
+          <aside
+            ref={ruleDraftDrawerRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-label="从知识条目"
+            onAnimationEnd={(event) => {
+              if (event.target !== event.currentTarget) return;
+              if (ruleDraftClosing) {
+                setRuleDraftOpen(false);
+                setRuleDraftClosing(false);
+              }
+            }}
+            className={`relative z-10 flex h-full w-full max-w-none flex-col overflow-hidden rounded-l-lg bg-white shadow-panel sm:w-[70vw] ${
+              ruleDraftClosing ? 'animate-drawer-out' : 'animate-drawer-in'
+            }`}
+          >
+            <header className="flex shrink-0 items-center gap-3 border-b border-[#E9EDF7] px-5 py-4">
+              <div className="min-w-0 flex-1">
+                <h2 className="truncate text-base font-semibold text-[#1B2559]">从知识条目</h2>
+                <p className="mt-0.5 truncate text-xs text-[#718096]">
+                  选一条知识，AI 起草规则草稿，经评审后生效
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="关闭"
+                onClick={closeRuleDraftDrawer}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#718096] transition-colors hover:bg-[#F4F6FB] hover:text-[#1B2559]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </header>
+
+            <div className="soft-scrollbar min-h-0 flex-1 overflow-y-auto bg-white px-4">
+              <div className="flex min-h-full flex-col rounded-xl bg-white p-5">
+                {!ruleDraftInfoDismissed && (
+                  <div className="mb-4 flex items-start gap-2 rounded-xl bg-[#F0F5FF] px-4 py-3 text-xs leading-[18px] text-[#002FA7]">
+                    <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <p className="min-w-0 flex-1">
+                      选一条知识（你能看到的知识库里的段落），AI 起草决策表和测试用例，整块标「AI 草稿」，出处写这条知识。
+                    </p>
+                    <button
+                      type="button"
+                      aria-label="关闭提示"
+                      onClick={() => setRuleDraftInfoDismissed(true)}
+                      className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-[#002FA7]/70 transition-colors hover:bg-[#002FA7]/10 hover:text-[#002FA7]"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                )}
+                <div className="grid flex-1 grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="flex min-w-0 flex-col gap-4">
+                  <div>
+                    <label className="block h-4 text-xs leading-4 text-[#718096]">知识库</label>
+                    <div className="relative mt-1.5 w-full">
+                      <select
+                        value={ruleDraftKb}
+                        onChange={(event) => setRuleDraftKb(event.target.value)}
+                        className="h-10 w-full appearance-none rounded-lg bg-[#F8F8F8] px-3 pr-9 text-sm text-[#1B2559] transition-colors focus:bg-[#F0F5FF] focus:outline-none"
+                      >
+                        {knowledgeBases.map((kb) => (
+                          <option key={kb.id} value={kb.name}>
+                            {kb.name}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#718096]" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block h-4 text-xs leading-4 text-[#718096]">找知识</label>
+                    <div className="mt-1.5 flex h-10 w-full items-center gap-2 rounded-lg bg-[#F8F8F8] px-3 transition-colors focus-within:bg-[#F0F5FF]">
+                      <Search className="h-3.5 w-3.5 shrink-0 text-[#718096]" />
+                      <input
+                        type="text"
+                        value={ruleDraftQuery}
+                        onChange={(event) => applyRuleDraftQuery(event.target.value)}
+                        placeholder="输入词语，在这个知识库里找"
+                        className="h-full w-full min-w-0 bg-transparent text-sm text-[#1B2559] placeholder:text-[#718096]/70 focus:outline-none"
+                      />
+                      {ruleDraftQuery && (
+                        <button
+                          type="button"
+                          aria-label="清空搜索"
+                          onClick={() => applyRuleDraftQuery('')}
+                          className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[#718096] transition-colors hover:bg-[#E9EDF7] hover:text-[#1B2559]"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block h-4 text-xs leading-4 text-[#718096]">知识条目</label>
+                    <div className="relative mt-1.5 w-full">
+                      <select
+                        value={
+                          ruleDraftFilteredEntries.some((entry) => entry.id === ruleDraftEntryId)
+                            ? ruleDraftEntryId
+                            : ''
+                        }
+                        onChange={(event) => {
+                          const id = event.target.value;
+                          setRuleDraftEntryId(id);
+                          const entry = ruleDraftEntries.find((item) => item.id === id);
+                          setRuleDraftContent(entry ? entry.content : '');
+                          setRuleDraftStatus('idle');
+                        }}
+                        className="h-10 w-full appearance-none truncate rounded-lg bg-[#F8F8F8] px-3 pr-9 text-sm text-[#1B2559] transition-colors focus:bg-[#F0F5FF] focus:outline-none"
+                      >
+                        {ruleDraftFilteredEntries.length === 0 && <option value="">没有匹配的知识条目</option>}
+                        {ruleDraftFilteredEntries.map((entry) => (
+                          <option key={entry.id} value={entry.id}>
+                            {entry.title}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#718096]" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block h-4 text-xs leading-4 text-[#718096]">服务客户</label>
+                    <div className="relative mt-1.5 w-full">
+                      <select
+                        value={ruleDraftCustomer}
+                        onChange={(event) => setRuleDraftCustomer(event.target.value)}
+                        className="h-10 w-full appearance-none rounded-lg bg-[#F8F8F8] px-3 pr-9 text-sm text-[#1B2559] transition-colors focus:bg-[#F0F5FF] focus:outline-none"
+                      >
+                        {['ksf · 康师傅', 'dh · 丹纳赫', 'qy · 启元集团'].map((customer) => (
+                          <option key={customer} value={customer}>
+                            {customer}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#718096]" />
+                    </div>
+                  </div>
+                  </div>
+
+                  <div className="flex min-w-0 flex-col">
+                    <label className="block h-4 shrink-0 text-xs leading-4 text-[#718096]">知识内容</label>
+                    <div className="soft-scrollbar mt-1.5 min-h-[240px] flex-1 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-[#F8F8F8] px-3 py-2.5 text-xs leading-[18px] text-[#41475E]">
+                      {ruleDraftEntry && (
+                        <p className="mb-1.5 text-xs text-[#718096]">{ruleDraftEntry.summary}</p>
+                      )}
+                      {ruleDraftContent || (
+                        <span className="text-[#718096]/70">选择知识条目后自动显示</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <footer className="flex shrink-0 items-center justify-end gap-3 border-t border-[#E9EDF7] bg-white px-5 py-4">
+              {ruleDraftStatus === 'drafting' && (
+                <span role="status" className="mr-auto text-xs text-[#718096]">
+                  AI 正在起草决策表与测试用例…
+                </span>
+              )}
+              {ruleDraftStatus === 'failed' && (
+                <span role="alert" className="mr-auto text-xs text-[#C0392B]">
+                  AI 起草失败，请稍后重试
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={startRuleDraft}
+                disabled={ruleDraftStatus === 'drafting' || !ruleDraftEntry || !ruleDraftContent.trim()}
+                className={`flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-4 text-sm text-white transition-colors ${
+                  ruleDraftStatus === 'drafting'
+                    ? 'cursor-wait bg-[#002FA7]/60'
+                    : !ruleDraftEntry || !ruleDraftContent.trim()
+                      ? 'cursor-not-allowed bg-[#002FA7]/40'
+                      : 'bg-[#002FA7] hover:bg-[#123FB5]'
+                }`}
+              >
+                {ruleDraftStatus === 'drafting' ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Sparkles className="h-4 w-4" />
+                )}
+                AI 起草
+              </button>
+            </footer>
+          </aside>
+        </div>
+      )}
+
+      {ruleImportOpen && (
+        <div className="fixed inset-0 z-[100] flex justify-end">
+          <div
+            aria-hidden="true"
+            onClick={closeRuleImportDrawer}
+            className={`absolute inset-0 bg-[#1B2559]/20 backdrop-blur-[2px] transition-opacity duration-[220ms] ${ruleImportClosing ? 'opacity-0' : 'opacity-100'}`}
+          />
+          <aside
+            ref={ruleImportDrawerRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-label={ruleImportTarget === 'knowledge' ? '上传文件到知识库' : '导入规则文档'}
+            onAnimationEnd={(event) => {
+              if (event.target !== event.currentTarget) return;
+              if (ruleImportClosing) {
+                setRuleImportOpen(false);
+                setRuleImportClosing(false);
+              }
+            }}
+            className={`relative z-10 flex h-full w-full max-w-none flex-col overflow-hidden rounded-l-lg bg-white shadow-panel sm:w-[70vw] ${
+              ruleImportClosing ? 'animate-drawer-out' : 'animate-drawer-in'
+            }`}
+          >
+            <header className="flex shrink-0 items-center gap-3 border-b border-[#E9EDF7] px-5 py-4">
+              <div className="min-w-0 flex-1">
+                <h2 className="truncate text-base font-semibold text-[#1B2559]">
+                  {ruleImportTarget === 'knowledge' ? '上传文件' : '导入文档'}
+                </h2>
+                <p className="mt-0.5 truncate text-xs text-[#718096]">
+                  {ruleImportTarget === 'knowledge'
+                    ? '上传文档到知识库，AI 解析成知识条目，逐条确认后入库'
+                    : '导入客户线下给的规则文件，AI 拆成规则条目，逐条确认后生成草稿'}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="关闭"
+                onClick={closeRuleImportDrawer}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#718096] transition-colors hover:bg-[#F4F6FB] hover:text-[#1B2559]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </header>
+
+            <div className="soft-scrollbar min-h-0 flex-1 overflow-y-auto bg-white p-4">
+              <Stepper
+                current={ruleImportStep}
+                onChange={setRuleImportStep}
+                disabled={ruleImportParsing}
+                steps={[
+                  { n: 1, label: '选文件' },
+                  { n: 2, label: '解析，逐条确认' },
+                  { n: 3, label: ruleImportTarget === 'knowledge' ? '确认入库' : '生成草稿' },
+                ]}
+              />
+
+              <div className="rounded-xl bg-white p-5">
+                {ruleImportStep === 1 && (
+                  <>
+                    {ruleImportTarget === 'knowledge' ? (
+                      <div>
+                        <label className="text-sm font-medium text-[#1B2559]">知识库</label>
+                        <p className="mt-0.5 text-xs text-[#718096]">解析出的知识条目会写入所选知识库。</p>
+                        <div className="relative mt-2 w-full max-w-[420px]">
+                          <select
+                            value={ruleImportKbId}
+                            onChange={(event) => setRuleImportKbId(event.target.value)}
+                            className="h-10 w-full appearance-none rounded-lg bg-[#F8F8F8] px-3 pr-9 text-sm text-[#1B2559] transition-colors focus:bg-[#F0F5FF] focus:outline-none"
+                          >
+                            {knowledgeBases.map((kb) => (
+                              <option key={kb.id} value={kb.id}>
+                                {kb.name}
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#718096]" />
+                        </div>
+                      </div>
+                    ) : (
+                      <div>
+                        <label className="text-sm font-medium text-[#1B2559]">客户</label>
+                        <p className="mt-0.5 text-xs text-[#718096]">规则文档是为哪个客户的；只能从已有的客户里选，上传不会新建客户。</p>
+                        <div className="relative mt-2 w-full max-w-[420px]">
+                          <select
+                            value={ruleImportCustomer}
+                            onChange={(event) => setRuleImportCustomer(event.target.value)}
+                            className="h-10 w-full appearance-none rounded-lg bg-[#F8F8F8] px-3 pr-9 text-sm text-[#1B2559] transition-colors focus:bg-[#F0F5FF] focus:outline-none"
+                          >
+                            {['康师傅', '丹纳赫', '启元集团'].map((customer) => (
+                              <option key={customer} value={customer}>
+                                {customer}
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#718096]" />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="mt-5">
+                      <label className="text-sm font-medium text-[#1B2559]">文件</label>
+                      <div className="mt-2">
+                        <input
+                          ref={ruleImportInputRef}
+                          type="file"
+                          accept=".xlsx,.docx,.pptx,.pdf,.md,.html,.htm"
+                          className="hidden"
+                          onChange={(event) => {
+                            pickRuleImportFile(event.target.files?.[0]);
+                            event.target.value = '';
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => ruleImportInputRef.current?.click()}
+                          onDragOver={(event) => {
+                            event.preventDefault();
+                            setRuleImportDragging(true);
+                          }}
+                          onDragLeave={() => setRuleImportDragging(false)}
+                          onDrop={(event) => {
+                            event.preventDefault();
+                            setRuleImportDragging(false);
+                            pickRuleImportFile(event.dataTransfer.files?.[0]);
+                          }}
+                          className={`flex w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-8 text-center transition-colors ${
+                            ruleImportDragging
+                              ? 'border-[#002FA7] bg-[#F0F5FF]'
+                              : ruleImportFile
+                                ? 'border-[#002FA7]/40 bg-[#F8FAFF] hover:bg-[#F0F5FF]'
+                                : 'border-[#D5DAE6] bg-[#F8F8F8] hover:border-[#002FA7]/40 hover:bg-[#F8FAFF]'
+                          }`}
+                        >
+                          <span
+                            className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
+                              ruleImportFile ? 'bg-[#002FA7] text-white' : 'bg-[#F0F5FF] text-[#002FA7]'
+                            }`}
+                          >
+                            {ruleImportFile ? <FileText className="h-6 w-6" /> : <Upload className="h-6 w-6" />}
+                          </span>
+                          {ruleImportFile ? (
+                            <>
+                              <span className="max-w-full truncate text-sm font-medium text-[#1B2559]">
+                                {ruleImportFile.name}
+                              </span>
+                              <span className="text-xs text-[#718096]">
+                                {formatRuleFileSize(ruleImportFile.size)} · 点击可重新选择，或拖拽文件替换
+                              </span>
+                              <span className="max-w-[520px] text-xs leading-[18px] text-[#718096]/80">
+                                单个文件不超过 50 MB
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span className="text-sm font-medium text-[#1B2559]">点击或拖拽文件到此区域上传</span>
+                              <span className="max-w-[520px] text-xs leading-[18px] text-[#718096]">
+                                支持 Excel (.xlsx)、Word (.docx)、PowerPoint (.pptx)、PDF (.pdf)、Markdown (.md) 和网页 (.html)。Excel 的公式、批注和单元格的富都会读；其他格式正文和表格，旧版 .doc 请先另存为 .docx。
+                              </span>
+                              <span className="text-xs text-[#718096]/80">单个文件不超过 50 MB</span>
+                            </>
+                          )}
+                        </button>
+                        {ruleImportFile && (
+                          <div className="mt-2 flex items-center justify-end">
+                            <button
+                              type="button"
+                              onClick={() => setRuleImportFile(null)}
+                              className="text-xs text-[#718096] transition-colors hover:text-[#002FA7]"
+                            >
+                              移除文件
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                  </>
+                )}
+
+                {ruleImportStep === 2 && (
+                  <>
+                    {ruleImportParsing ? (
+                      <div className="flex flex-col items-center py-4">
+                        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#F0F5FF] text-[#002FA7]">
+                          <Loader2 className="h-6 w-6 animate-spin" />
+                        </span>
+                        <h3 className="mt-3 max-w-full truncate text-sm font-semibold text-[#1B2559]">
+                          正在解析「{ruleImportFile?.name}」
+                        </h3>
+                        <p className="mt-1 text-xs text-[#718096]">
+                          {ruleImportTarget === 'knowledge'
+                            ? 'AI 正在读取文档并提取可确认的知识条目，请稍候…'
+                            : 'AI 正在读取文档并提取可确认的规则条目，请稍候…'}
+                        </p>
+                        <ol className="mt-5 flex w-full max-w-[420px] flex-col gap-2">
+                          {ruleImportParseSteps.map((label, index) => {
+                            const done = ruleImportParsePhase > index + 1;
+                            const active = ruleImportParsePhase === index + 1;
+                            return (
+                              <li
+                                key={label}
+                                className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors ${
+                                  active
+                                    ? 'bg-[#F0F5FF] font-medium text-[#002FA7]'
+                                    : done
+                                      ? 'text-[#41475E]'
+                                      : 'text-[#718096]/70'
+                                }`}
+                              >
+                                <span
+                                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-colors ${
+                                    done
+                                      ? 'bg-[#002FA7] text-white'
+                                      : active
+                                        ? 'bg-white text-[#002FA7]'
+                                        : 'bg-[#F0F2F7] text-[#718096]/60'
+                                  }`}
+                                >
+                                  {done ? (
+                                    <Check className="h-3 w-3" />
+                                  ) : active ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                                  )}
+                                </span>
+                                {label}
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      </div>
+                    ) : (
+                      <>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-semibold text-[#1B2559]">解析结果</h3>
+                        <p className="mt-0.5 text-xs text-[#718096]">
+                          {ruleImportTarget === 'knowledge'
+                            ? `知识库：${knowledgeBases.find((kb) => kb.id === ruleImportKbId)?.name ?? '—'} · 文件：${ruleImportFile?.name} · 共 ${ruleImportItems.length} 条，逐条确认后入库`
+                            : `客户：${ruleImportCustomer} · 文件：${ruleImportFile?.name} · 共 ${ruleImportItems.length} 条，逐条确认后生成草稿`}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRuleImportConfirmed(
+                            ruleImportConfirmed.length === ruleImportItems.length
+                              ? []
+                              : ruleImportItems.map((item) => item.id)
+                          )
+                        }
+                        className="whitespace-nowrap text-xs font-medium text-[#002FA7] transition-colors hover:text-[#123FB5] hover:underline"
+                      >
+                        {ruleImportConfirmed.length === ruleImportItems.length ? '取消全选' : '全部确认'}
+                      </button>
+                    </div>
+
+                    <div className="mt-3 flex flex-col gap-2">
+                      {ruleImportItems.map((item) => {
+                        const checked = ruleImportConfirmed.includes(item.id);
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() =>
+                              setRuleImportConfirmed((prev) =>
+                                checked ? prev.filter((id) => id !== item.id) : [...prev, item.id]
+                              )
+                            }
+                            className={`flex w-full items-start gap-3 rounded-xl px-4 py-3 text-left transition-colors ${
+                              checked ? 'bg-[#F0F5FF]' : 'bg-[#F8F9FA] hover:bg-[#F4F6FB]'
+                            }`}
+                          >
+                            <span
+                              className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
+                                checked
+                                  ? 'border-[#002FA7] bg-[#002FA7] text-white'
+                                  : 'border-[#D5DAE6] bg-white'
+                              }`}
+                            >
+                              {checked && <Check className="h-3 w-3" />}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm font-medium text-[#1B2559]">{item.title}</span>
+                                <span
+                                  className={`inline-flex rounded-md px-2 py-0.5 text-xs ${
+                                    item.mode === 'AI 读出'
+                                      ? 'bg-[#FFF3E0] text-[#C77700]'
+                                      : 'bg-[#E4EDFF] text-[#002FA7]'
+                                  }`}
+                                >
+                                  {item.mode}
+                                </span>
+                              </span>
+                              <span className="mt-1 block text-sm text-[#41475E]">{item.desc}</span>
+                              <span className="mt-1 block text-xs text-[#718096]">来源：{item.source}</span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                      </>
+                    )}
+                  </>
+                )}
+
+                {ruleImportStep === 3 && (
+                  <div className="flex flex-col items-center justify-center gap-3 py-8 text-center">
+                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#EAF8EF] text-[#1E9E5A]">
+                      <CheckCircle2 className="h-6 w-6" />
+                    </span>
+                    <h3 className="text-base font-semibold text-[#1B2559]">
+                      {ruleImportTarget === 'knowledge'
+                        ? `已入库 ${ruleImportItems.length} 条知识`
+                        : `已生成 ${ruleImportItems.length} 条规则草稿`}
+                    </h3>
+                    <p className="max-w-[420px] text-xs leading-[18px] text-[#718096]">
+                      {ruleImportTarget === 'knowledge'
+                        ? `知识库：${knowledgeBases.find((kb) => kb.id === ruleImportKbId)?.name ?? '—'} · 文件：${ruleImportFile?.name}。知识条目已可在该知识库的「知识」和「原文件」中查看。`
+                        : `客户：${ruleImportCustomer} · 文件：${ruleImportFile?.name}。规则草稿已进入评审流程，可在规则库中继续完善。`}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {ruleImportDiscardConfirm ? (
+              <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[#E9EDF7] bg-white px-5 py-4">
+                <span className="mr-auto text-xs text-[#B45309]">
+                  {ruleImportTarget === 'knowledge'
+                    ? '已确认的条目尚未入库，关闭后将丢失。'
+                    : '已确认的条目尚未生成草稿，关闭后将丢失。'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setRuleImportDiscardConfirm(false)}
+                  className="flex h-9 items-center rounded-lg bg-[#F8F8F8] px-4 text-sm text-[#41475E] transition-colors hover:bg-[#EEF0F5]"
+                >
+                  继续编辑
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRuleImportDiscardConfirm(false);
+                    clearRuleImportTimers();
+                    setRuleImportClosing(true);
+                  }}
+                  className="flex h-9 items-center rounded-lg bg-[#B45309] px-4 text-sm font-medium text-white transition-colors hover:bg-[#92400E]"
+                >
+                  放弃并关闭
+                </button>
+              </footer>
+            ) : ruleImportStep === 1 ? (
+              <footer className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-[#E9EDF7] bg-white px-5 py-4">
+                <span className="mr-auto text-xs text-[#718096]">
+                  {ruleImportFile ? `将解析「${ruleImportFile.name}」` : '选择文件后开始解析'}
+                </span>
+                <button
+                  type="button"
+                  disabled={!ruleImportFile}
+                  onClick={startRuleImportParse}
+                  className={`flex h-9 items-center whitespace-nowrap rounded-lg px-4 text-sm text-white transition-colors ${
+                    ruleImportFile
+                      ? 'bg-[#002FA7] hover:bg-[#123FB5]'
+                      : 'cursor-not-allowed bg-[#002FA7]/40'
+                  }`}
+                >
+                  解析
+                </button>
+              </footer>
+            ) : ruleImportStep === 2 && ruleImportParsing ? (
+              <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[#E9EDF7] bg-white px-5 py-4">
+                <span className="mr-auto text-xs text-[#718096]">正在解析「{ruleImportFile?.name}」…</span>
+                <button
+                  type="button"
+                  onClick={cancelRuleImportParse}
+                  className="flex h-9 items-center rounded-lg bg-[#F8F8F8] px-4 text-sm text-[#41475E] transition-colors hover:bg-[#EEF0F5]"
+                >
+                  取消解析
+                </button>
+              </footer>
+            ) : ruleImportStep === 2 ? (
+              <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[#E9EDF7] bg-white px-5 py-4">
+                <span className="mr-auto text-xs text-[#718096]">
+                  已确认 {ruleImportConfirmed.length}/{ruleImportItems.length} 条
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setRuleImportStep(1)}
+                  className="flex h-9 items-center rounded-lg bg-[#F8F8F8] px-4 text-sm text-[#41475E] transition-colors hover:bg-[#EEF0F5]"
+                >
+                  返回上一步
+                </button>
+                <button
+                  type="button"
+                  disabled={ruleImportConfirmed.length !== ruleImportItems.length}
+                  onClick={() => {
+                    if (ruleImportTarget === 'knowledge') {
+                      const confirmedItems = ruleImportItems.filter((item) =>
+                        ruleImportConfirmed.includes(item.id)
+                      );
+                      const kbId = ruleImportKbId;
+                      const fileTitle = (ruleImportFile?.name ?? '未命名文档').replace(/\.[^.]+$/, '');
+                      const stamp = Date.now();
+                      const newFile = {
+                        id: `doc-${stamp}`,
+                        title: fileTitle,
+                        version: '1.0',
+                        layer: '上传文件',
+                        revision: 1,
+                        validRange: '2026-12-01 ~ 2027-04-01',
+                        uploader: 'CDP-hr-jia',
+                        chunkCount: confirmedItems.length,
+                        ingestStatus: 'done',
+                        dir: 'none',
+                        chunks: confirmedItems.map((item, index) => ({
+                          no: index + 1,
+                          text: item.desc,
+                          tag: item.title,
+                        })),
+                      };
+                      const newKnowledge = confirmedItems.map((item, index) => ({
+                        id: `kb-import-${stamp}-${index}`,
+                        title: item.title,
+                        lines: [item.desc],
+                        scope: '',
+                        source: '上传文件',
+                        status: '在用',
+                        file: fileTitle,
+                        fileMeta: `1.0 · 第${index + 1}段`,
+                        version: '1.0 (1)',
+                        chapter: '没有章节',
+                        paragraph: `第 ${index + 1} 段`,
+                        ontology: '',
+                        ontologyLabel: '没有打本体标签',
+                      }));
+                      setKbImportedByKb((prev) => ({
+                        ...prev,
+                        [kbId]: {
+                          files: [...(prev[kbId]?.files ?? []), newFile],
+                          knowledge: [...(prev[kbId]?.knowledge ?? []), ...newKnowledge],
+                        },
+                      }));
+                      if (selectedKb?.id === kbId) setKbDrawerTab('files');
+                      setRuleImportStep(3);
+                      showToast?.(`已入库 ${confirmedItems.length} 条知识`, 'success');
+                      return;
+                    }
+                    setRuleImportStep(3);
+                    showToast?.(`已生成 ${ruleImportItems.length} 条规则草稿`, 'success');
+                  }}
+                  className={`flex h-9 items-center whitespace-nowrap rounded-lg px-4 text-sm text-white transition-colors ${
+                    ruleImportConfirmed.length === ruleImportItems.length
+                      ? 'bg-[#002FA7] hover:bg-[#123FB5]'
+                      : 'cursor-not-allowed bg-[#002FA7]/40'
+                  }`}
+                >
+                  {ruleImportTarget === 'knowledge' ? '确认入库' : '生成草稿'}
+                </button>
+              </footer>
+            ) : ruleImportStep === 3 ? (
+              <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[#E9EDF7] bg-white px-5 py-4">
+                <button
+                  type="button"
+                  onClick={() => setRuleImportStep(2)}
+                  className="flex h-9 items-center rounded-lg bg-[#F8F8F8] px-4 text-sm text-[#41475E] transition-colors hover:bg-[#EEF0F5]"
+                >
+                  返回查看
+                </button>
+                <button
+                  type="button"
+                  onClick={closeRuleImportDrawer}
+                  className="flex h-9 items-center rounded-lg bg-[#002FA7] px-4 text-sm text-white transition-colors hover:bg-[#123FB5]"
+                >
+                  完成
+                </button>
+              </footer>
+            ) : null}
+          </aside>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function PMO() {
   // iframe 单面板模式：URL ?panel=first 或 ?panel=second
   const panelMode = typeof window !== 'undefined'
@@ -2316,6 +6936,7 @@ export default function PMO() {
   const isPanelOnly = panelMode === 'first' || panelMode === 'second';
 
   const [activeNav, setActiveNav] = useState('workspace');
+  const [activeBrainTab, setActiveBrainTab] = useState('brain-ontology');
   const [activeExpert, setActiveExpert] = useState('payroll');
   // selectedExpert 用于 composer 里显示带 avatar 的 chip，与 activeExpert 同步但类型不同（object vs id string）
   const [selectedExpert, setSelectedExpert] = useState(expertData.find((e) => e.id === 'payroll'));
@@ -2768,9 +7389,9 @@ export default function PMO() {
     return () => ro.disconnect();
   }, [messages.length, isTyping, sectionGrow, rightOpen, leftOpen]);
 
-  const showToast = (message) => {
+  const showToast = (message, type = 'success') => {
     window.clearTimeout(toastTimerRef.current);
-    setToast(message);
+    setToast({ message, type });
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2400);
   };
 
@@ -3148,6 +7769,7 @@ export default function PMO() {
     );
   };
 
+  const isBusinessBrain = activeNav === 'business-brain';
   const panelElements = [];
   // 只有一个面板时没有可互换的对象，关闭所有拖拽换位相关的交互与视觉
   const swapEnabled = !isPanelOnly && panelOrder.length > 1;
@@ -3446,12 +8068,16 @@ export default function PMO() {
   return (
     <main
       className={[
-        'flex h-[100dvh] min-h-[620px] w-full overflow-hidden bg-canvas bg-cover bg-center bg-no-repeat text-ink',
+        'relative flex h-[100dvh] min-h-[620px] w-full overflow-hidden bg-canvas text-ink',
         isPanelOnly ? 'gap-0 p-0' : 'gap-[6px] p-3',
       ].join(' ')}
-      style={{ backgroundImage: isPanelOnly ? 'none' : 'url(/asset/images/bg-space.png)' }}
       onClick={() => setOpenMenu(null)}
     >
+      {!isPanelOnly && (
+        <div aria-hidden="true" className="pointer-events-none absolute bottom-0 left-0 z-0">
+          <img src="/asset/images/bg-space.png" alt="" className="block !max-w-none !w-[1920px] !h-[1080px]" />
+        </div>
+      )}
       {!isPanelOnly && (
       <div
         className={[
@@ -3483,6 +8109,9 @@ export default function PMO() {
             activeExpert={activeExpert}
             activeHistory={activeHistory}
             workspace={workspace}
+            activeNav={activeNav}
+            activeBrainTab={activeBrainTab}
+            onBrainTabChange={setActiveBrainTab}
             openMenu={openMenu}
             onWorkspaceToggle={(event) => {
               event.stopPropagation();
@@ -3505,16 +8134,34 @@ export default function PMO() {
         <button type="button" aria-label="关闭导航" onClick={() => setLeftOpen(false)} className="fixed inset-0 z-40 bg-[#1B2559]/20 backdrop-blur-[2px] transition-opacity duration-300 md:hidden" />
       )}
 
-      {!isPanelOnly && (rightOpen || secondRightOpen) && (
+      {!isPanelOnly && !isBusinessBrain && (rightOpen || secondRightOpen) && (
         <button type="button" aria-label="关闭右栏" onClick={() => { setRightOpen(false); setSecondRightOpen(false); }} className="fixed inset-0 z-40 bg-[#1B2559]/20 backdrop-blur-[2px] transition-opacity duration-300 xl:hidden" />
       )}
 
-      {panelElements}
+      {isBusinessBrain ? (
+        <BusinessBrainPage
+          activeBrainTab={activeBrainTab}
+          leftOpen={leftOpen}
+          onCollapseNav={toggleLeft}
+          showToast={showToast}
+        />
+      ) : (
+        panelElements
+      )}
 
       {toast && (
-        <div role="status" className="fixed bottom-5 left-1/2 z-[100] flex max-w-[calc(100vw-32px)] -translate-x-1/2 animate-fade-up items-center gap-2 rounded-full bg-[#1B2559] px-4 py-2.5 text-sm text-white shadow-panel">
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#8FB2FF]" />
-          <span className="truncate">{toast}</span>
+        <div
+          role="status"
+          className={`fixed bottom-5 left-1/2 z-[100] flex max-w-[calc(100vw-32px)] -translate-x-1/2 animate-fade-up items-center gap-2 rounded-2xl px-4 py-2.5 text-sm text-white shadow-panel ${
+            toast.type === 'warning' ? 'bg-[#B45309]' : 'bg-[#1B2559]'
+          }`}
+        >
+          {toast.type === 'warning' ? (
+            <Info className="h-4 w-4 shrink-0 text-[#FFE3A3]" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#8FB2FF]" />
+          )}
+          <span className="break-words text-left">{toast.message}</span>
         </div>
       )}
     </main>

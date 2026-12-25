@@ -26,6 +26,14 @@ export default {
           '0%': { opacity: '0', transform: 'translateX(16px)' },
           '100%': { opacity: '1', transform: 'translateX(0)' },
         },
+        'drawer-in': {
+          '0%': { opacity: '0', transform: 'translateX(100%)' },
+          '100%': { opacity: '1', transform: 'translateX(0)' },
+        },
+        'drawer-out': {
+          '0%': { opacity: '1', transform: 'translateX(0)' },
+          '100%': { opacity: '0', transform: 'translateX(100%)' },
+        },
         'fly-out': {
           '0%': { opacity: '1', transform: 'scale(1) translateY(0)', filter: 'blur(0px)' },
           '100%': { opacity: '0', transform: 'scale(0.94) translateY(12px)', filter: 'blur(2px)' },
@@ -42,6 +50,8 @@ export default {
       animation: {
         'fade-up': 'fade-up .28s ease-out both',
         'slide-in': 'slide-in .24s ease-out both',
+        'drawer-in': 'drawer-in .32s cubic-bezier(0.22,1,0.36,1) both',
+        'drawer-out': 'drawer-out .22s cubic-bezier(0.4,0,0.2,1) forwards',
         'fly-out': 'fly-out .32s cubic-bezier(0.4, 0, 0.2, 1) forwards',
         ripple: 'ripple .55s ease-out',
         blink: 'blink 1.1s infinite ease-in-out',
